@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Northeast snow report</title>
+<meta name="claude:search" content="A ski snow report for the Northeast US: a map of expected new snow by region, a ranked top 10 of resorts, regions that open to show their resorts best first, an A to Z list of every resort, and a sortable table of all the numbers. Each resort shows new snow expected, snow on the ground, a day-by-day strip, and a warning only when rain or strong wind is forecast. Each resort name opens that resort's own snow report. Readable without relying on color.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: one narrow column, read top to bottom: map, top 10, regions (drop-downs), A to Z. Every row shares one grid so columns line up. */
+:root{
+  --bg:#f5f6f8; --panel:#ffffff; --ink:#16202b; --muted:#566170; --line:#dce1e7;
+  --snow:#1f6fd0; --on-snow:#ffffff; --ground:#6b7480; --shade:#eef1f5; --land:#e3e7ec; --land2:#eef0f3;
+  --display:"Barlow Semi Condensed","Arial Narrow",system-ui,sans-serif;
+  --body:"Barlow",system-ui,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0f141a; --panel:#171d25; --ink:#e8edf2; --muted:#9ca7b3; --line:#2b333d;
+  --snow:#74b3ff; --on-snow:#0b1420; --ground:#9ca7b3; --shade:#1f2731; --land:#252d38; --land2:#1b222b; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0f141a; --panel:#171d25; --ink:#e8edf2; --muted:#9ca7b3; --line:#2b333d;
+  --snow:#74b3ff; --on-snow:#0b1420; --ground:#9ca7b3; --shade:#1f2731; --land:#252d38; --land2:#1b222b; color-scheme:dark}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.35;font-variant-numeric:tabular-nums}
+main{max-width:960px;margin:0 auto;padding:20px 16px 48px;display:flex;flex-direction:column;gap:18px;position:relative}
+h1{font-family:var(--display);font-size:30px;line-height:1.05;margin:0;font-weight:600;text-wrap:balance}
+h2{font-family:var(--display);font-size:21px;line-height:1.1;margin:0;font-weight:600}
+.lede{margin:6px 0 0;font-size:16px;max-width:62ch}
+.meta{margin:4px 0 0;color:var(--muted);font-size:13px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.cardhead{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 12px;margin-bottom:6px}
+.cardhead p{margin:0;color:var(--muted);font-size:13px}
+svg{display:block;max-width:100%}
+.mapwrap svg text{font-family:var(--body)}
+.legend{display:flex;flex-wrap:wrap;gap:5px 16px;font-size:12.5px;color:var(--muted);margin-top:8px}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+
+/* one grid for every row: rank | name | past 7 days | past 3 days | next 7 days | on the ground | day strip */
+.row{display:grid;grid-template-columns:26px minmax(0,1fr) 60px 60px 80px 90px 280px;column-gap:11px;row-gap:5px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}
+.row.head{border-top:0;padding:0 0 6px;align-items:end;font-size:12px;font-weight:500;color:var(--muted)}
+.hs{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left;text-decoration:underline dotted;text-underline-offset:3px}
+.hs[aria-pressed="true"]{color:var(--ink);font-weight:600;text-decoration:underline;text-decoration-thickness:1.5px}
+.seg.sortbar{display:none;margin:0 0 6px}
+.rk{font-family:var(--display);font-size:19px;font-weight:600;text-align:right}
+.nm{font-weight:600;font-size:15px;line-height:1.15;overflow-wrap:anywhere}
+.sb{font-size:12.5px;color:var(--muted);margin-top:2px;line-height:1.25}
+.v{font-family:var(--display);font-size:18px;font-weight:600;line-height:1;display:block;white-space:nowrap}
+.cap{display:none;font-size:11px;color:var(--muted);font-family:var(--body);font-weight:400}
+.track{height:10px;margin-top:4px;position:relative;border-left:1px solid var(--muted)}
+.track i{position:absolute;left:0;top:0;height:10px;background:var(--snow);border-radius:0 4px 4px 0;min-width:2px}
+.track.g{border-left:0}
+.track.g::before{content:"";position:absolute;left:0;right:0;top:4px;height:2px;background:var(--line)}
+.track.g i{top:2px;height:6px;background:var(--ground);border-radius:3px;min-width:6px}
+.track.p i{background:var(--ground)}
+.closed .nm,.closed .v,.closed .rk{color:var(--muted);font-weight:500}
+
+.strip{display:grid;grid-template-columns:repeat(14,minmax(0,1fr));align-self:stretch}
+.day{display:flex;flex-direction:column;align-items:center;position:relative;cursor:default;border-radius:3px}
+.day.we{background:var(--shade)}
+.plot{height:50px;width:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;border-bottom:1px solid var(--muted)}
+.plot b{font-size:11.5px;font-weight:600;line-height:1;margin-bottom:2px}
+.plot i{display:block;width:13px;background:var(--snow);border-radius:3px 3px 0 0}
+.day.past .plot i{background:var(--ground)}
+.day.fst{border-left:2px solid var(--ink);border-radius:0}
+.day.today::before{content:"";position:absolute;top:0;left:50%;margin-left:-5px;border:5px solid transparent;border-top:7px solid var(--ink);border-bottom:0}
+.day.today .dl b{display:inline-block;background:var(--ink);color:var(--panel);border-radius:3px;padding:0 3px;line-height:1.25}
+.grp{font-size:10.5px;color:var(--muted);text-align:center;padding-bottom:2px}
+.hz{display:flex;flex-direction:column;align-items:center;gap:1px;padding-top:2px;min-height:0}
+.day.flag{outline:1.5px solid var(--ink);outline-offset:-1px}
+.dl{display:none;font-size:10.5px;line-height:1.1;color:var(--muted);text-align:center;padding:2px 0 1px}
+.dl b{display:block;font-weight:500;color:var(--ink)}
+.head .strip .dl{display:block}
+.head .strip .day{padding-bottom:2px}
+
+.warn{grid-column:2/-1;display:flex;flex-wrap:wrap;gap:5px}
+.chip{display:inline-flex;align-items:center;gap:5px;border:1.5px solid var(--ink);border-radius:5px;padding:1px 7px 1px 5px;font-size:12.5px;font-weight:600;background:var(--panel)}
+.chip svg{flex:none}
+
+details{border-top:1px solid var(--line)}
+details>summary{list-style:none;cursor:pointer}
+details>summary::-webkit-details-marker{display:none}
+summary.row{border-top:0}
+summary:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid var(--snow);outline-offset:2px;border-radius:4px}
+.chev{width:22px;height:22px;justify-self:end;border:1.5px solid var(--ink);border-radius:5px;display:grid;place-items:center}
+.chev::before{content:"";width:6px;height:6px;border-right:2px solid var(--ink);border-bottom:2px solid var(--ink);transform:translate(-1px,-1px) rotate(-45deg)}
+details[open]>summary .chev::before{transform:translate(0,-2px) rotate(45deg)}
+.inner{padding:0 0 8px;margin-left:10px;border-left:3px solid var(--line);padding-left:10px}
+.inner .row:first-child{border-top:1px solid var(--line)}
+.plain{display:flex;align-items:center;gap:12px;padding:12px 0;font-weight:600;font-size:16px}
+.plain .chev{flex:none}
+.plain small{font-weight:400;color:var(--muted);font-size:13px}
+.az{border-top:0}
+button.tog{font:inherit;font-size:13px;font-weight:600;color:var(--ink);background:var(--panel);border:1.5px solid var(--ink);border-radius:6px;padding:4px 10px;cursor:pointer}
+.notes{font-size:13px;color:var(--muted)}
+.notes summary{padding:10px 0;font-weight:600;color:var(--ink)}
+.notes p{margin:0 0 8px;max-width:68ch}
+.tblbar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;margin:0 0 10px}
+.seg{display:flex;flex-wrap:wrap;gap:4px;align-items:center;font-size:12.5px;color:var(--muted)}
+.seg button{font:inherit;font-size:12.5px;font-weight:600;padding:3px 9px;border:1.5px solid var(--ink);border-radius:6px;background:var(--panel);color:var(--ink);cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--panel)}
+.tblwrap{overflow:auto;max-height:70vh;border:1px solid var(--line);border-radius:8px}
+.grid{border-collapse:separate;border-spacing:0;font-size:13px;width:100%}
+.grid th,.grid td{padding:5px 9px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap;background:var(--panel)}
+.grid th{position:sticky;top:0;z-index:2;font-size:12px;font-weight:600;color:var(--muted);vertical-align:bottom;white-space:normal;min-width:58px;border-bottom:1px solid var(--muted)}
+.grid th button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:inherit}
+.grid th[aria-sort] button{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+.grid .l{text-align:left}
+.grid td:first-child,.grid th:first-child{position:sticky;left:0;z-index:1;text-align:left;font-weight:600;box-shadow:1px 0 0 var(--line);min-width:128px;max-width:170px;white-space:normal}
+.grid th:first-child{z-index:3}
+.grid tr.closed td{color:var(--muted)}
+.grid .we{background:var(--shade)}
+#csv{width:100%;height:120px;margin-top:8px;font:12px ui-monospace,Menlo,Consolas,monospace;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px}
+.tip{position:absolute;z-index:5;pointer-events:none;background:var(--panel);color:var(--ink);border:1px solid var(--ink);border-radius:6px;padding:6px 9px;font-size:12.5px;line-height:1.35;white-space:pre-line;box-shadow:0 4px 14px rgba(0,0,0,.18);max-width:230px}
+.tip[hidden]{display:none}
+.err{padding:20px 0;color:var(--muted)}
+a{color:inherit}
+.rl{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px;text-decoration-color:var(--muted)}
+.rl:hover{text-decoration-thickness:2px;text-decoration-color:var(--ink)}
+.rl svg{display:inline-block;margin-left:4px;vertical-align:0;color:var(--muted)}
+.bubble{cursor:pointer}
+
+@media (max-width:780px){
+  h1{font-size:26px}
+  .card{padding:12px 12px}
+  .row{grid-template-columns:24px repeat(4,minmax(0,1fr));column-gap:8px}
+  .row>.who{grid-column:2/-1}
+  .row>.c1{grid-column-start:2}
+  .row .warn{grid-column:2/-1}
+  .plot i{width:11px}
+  .dl{font-size:9.5px}
+  .row.head{display:none}
+  .seg.sortbar{display:flex}
+  .row .strip{grid-column:2/-1}
+  .cell{text-align:left;min-width:0}
+  .cap{display:block;margin-top:2px}
+  .track{display:none}
+  .dl{display:block}
+  .inner{margin-left:2px;padding-left:8px}
+}
+</style>
+</head>
+<body>
+<main id="app">
+  <header>
+    <h1>Northeast snow report</h1>
+    <p class="lede" id="lede">Loading the latest numbers.</p>
+    <p class="meta" id="meta"></p>
+  </header>
+
+  <section class="card" id="map-card">
+    <div class="cardhead"><h2>Where the snow is</h2><p id="map-sub"></p></div>
+    <div class="mapwrap" id="map"></div>
+    <div class="legend" id="map-legend"></div>
+  </section>
+
+  <section class="card" id="top10-card">
+    <div class="cardhead"><h2>Top 10 right now</h2><p>Tap a column heading to sort · tap a name for that resort's snow report</p></div>
+    <div id="top10"></div>
+  </section>
+
+  <section class="card" id="regions-card">
+    <div class="cardhead"><h2>By region</h2><button class="tog" id="tog" type="button" aria-pressed="false">Open all regions</button></div>
+    <p class="meta" style="margin:0 0 8px">Best conditions first. Tap a region to see its resorts. Tap a column heading to sort.</p>
+    <div id="regions"></div>
+  </section>
+
+  <section class="card" id="az-card">
+    <details class="az" id="az"><summary class="plain"><span class="chev"></span><span>All resorts, A to Z <small id="az-n"></small></span></summary><div id="az-rows"></div></details>
+  </section>
+
+  <section class="card" id="table-card">
+    <details class="az" id="tbl"><summary class="plain"><span class="chev"></span><span>All the numbers, as a table <small id="tbl-n"></small></span></summary>
+      <div class="tblbar">
+        <div class="seg" id="meas" role="group" aria-label="What the day columns show"><span>Day columns show</span></div>
+        <button class="tog" id="copy" type="button">Copy as CSV</button>
+      </div>
+      <p class="meta" style="margin:0 0 8px">Tap a column heading to sort. Scroll sideways for the day-by-day columns.</p>
+      <div class="tblwrap"><table class="grid" id="grid"></table></div>
+      <textarea id="csv" readonly hidden aria-label="The table as CSV text"></textarea>
+    </details>
+  </section>
+
+  <section class="card notes">
+    <details class="az"><summary class="plain" style="font-size:14px"><span class="chev"></span><span>How to read this, and where the numbers come from</span></summary>
+      <p><b>Past 7 days</b> and <b>Past 3 days</b> are the snow each resort reported in its last seven and last three daily reports. <b>Next 7 days</b> is the forecast total at mid-mountain; a range means the two forecasts disagree. <b>On the ground</b> is the depth each resort reports, base to summit. All in inches.</p>
+      <p><b>Day columns:</b> the dark upright line splits what already fell (left) from the forecast (right). The small downward triangle marks today.</p>
+      <p><b>Warnings appear only when there is something to warn about.</b> Rain means a tenth of an inch or more of rain that day. Windy means the forecast model shows 20 mph or more; summits and ridges usually run higher, so treat it as a hint of possible lift holds.</p>
+      <p><b>Ranking</b> favors snow arriving in the next few days, a deeper base and more open trails, and marks down rain and thaws. Drive times are rough estimates. Resorts with fewer than 20 trails are left out.</p>
+      <p><b>Tap a resort's name</b> to open its own snow report on OnTheSnow (trail and lift status, recent snowfall, webcams).</p>
+      <p><b>The table</b> at the bottom holds every number on this page. "Model" snow is worked out from the MET Norway forecast; "OnTheSnow" snow is that site's own 8-day forecast. Copy as CSV gives text you can paste into a spreadsheet.</p>
+      <p>Resort reports: OnTheSnow. Weather forecast: MET Norway (about nine days ahead; the later days are less certain).</p>
+    </details>
+  </section>
+  <div class="tip" id="tip" hidden></div>
+</main>
+
+<script>
+(function(){
+"use strict";
+/* ---- fixed map pieces, drawn once from state outlines ---- */
+var MAPW=700, MAPY=64, MAPH=476;
+var STATIC_MAP='__STATIC_MAP__';
+var PJ=__PROJ__;            // {n,c,r0,k,tx,ty,rot}
+var HOME=__HOME__;          // [x,y] on the map
+var RAD=Math.PI/180;
+function proj(lon,lat){var l=(lon+PJ.rot)*RAD*PJ.n, r=Math.sqrt(PJ.c-2*PJ.n*Math.sin(lat*RAD))/PJ.n;return [PJ.tx+PJ.k*r*Math.sin(l), PJ.ty-PJ.k*(PJ.r0-r*Math.cos(l))];}
+
+var RAIN_IN=0.1, WIND_MPH=20;
+var WD=['Su','Mo','Tu','We','Th','Fr','Sa'], WDL=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'], MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+var $=function(id){return document.getElementById(id);};
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function median(a){var s=a.slice().sort(function(x,y){return x-y;});return s.length?(s[(s.length-1)>>1]+s[s.length>>1])/2:0;}
+function quant(a,p){var s=a.slice().sort(function(x,y){return x-y;});return s[Math.round((s.length-1)*p)];}
+function inches(a,b){a=Math.round(a);b=Math.round(b);return a===b?a+'"':a+'–'+b+'"';}
+var GLYPH={
+  rain:'<path d="M8 1.2C8 1.2 3 7.4 3 10.4a5 5 0 0 0 10 0C13 7.4 8 1.2 8 1.2Z" fill="currentColor"/>',
+  wind:'<path d="M1.2 5.6H10a2.1 2.1 0 1 0-2.1-2.1M1.2 8.6H13.6M1.2 11.6H9a2.1 2.1 0 1 1-2.1 2.1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>'};
+function glyph(k,s){return '<svg width="'+s+'" height="'+s+'" viewBox="0 0 16 16" aria-hidden="true">'+GLYPH[k]+'</svg>';}
+var HZ=[['rain','Rain'],['wind','Windy']];
+
+function regionOf(r){
+  var st=r.st, lat=r.lat, lon=r.lon;
+  if(st==='VT') return lat>=44.1?'Northern Vermont':lat>=43.35?'Central Vermont':'Southern Vermont';
+  if(st==='NH') return lat>=43.9?'White Mountains, NH':'Southern New Hampshire';
+  if(st==='ME') return lat>=44.8?'Northern Maine':'Southern Maine';
+  if(st==='MA') return lon<-72.5?'Berkshires':'Central Massachusetts';
+  if(lon<=-77) return 'Western New York';
+  if(lon<=-75) return 'Central New York';
+  if(lat>=43.0) return 'Adirondacks';
+  if(lon<-74.0) return 'Catskills';
+  return 'Berkshires';
+}
+var SHORT={'Northern Vermont':'N. Vermont','Central Vermont':'C. Vermont','Southern Vermont':'S. Vermont','White Mountains, NH':'White Mtns','Southern New Hampshire':'S. New Hampshire','Northern Maine':'N. Maine','Southern Maine':'S. Maine','Central Massachusetts':'Central Mass.','Central New York':'Central NY','Western New York':'Western NY'};
+/* label placement from the circle: [dx,dy,anchor]; |value| over 1 means a far label with a leader line */
+var OFF={'Northern Vermont':[0,-1,'middle'],'Central Vermont':[-108,26,'end'],'Southern Vermont':[-100,18,'end'],'White Mountains, NH':[62,34,'start'],'Southern New Hampshire':[58,30,'start'],'Northern Maine':[1,0,'start'],'Southern Maine':[1,0,'start'],'Adirondacks':[-1,0,'end'],'Catskills':[0,1,'middle'],'Berkshires':[0,1,'middle'],'Central Massachusetts':[1,0,'start'],'Central New York':[0,1,'middle'],'Western New York':[0,1,'middle']};
+
+var S=null; // shaped data
+
+function shape(data){
+  var NP=7, first=new Date(data.days[0]+'T12:00:00Z'), dates=[];
+  for(var b=NP;b>=1;b--) dates.push(new Date(first.getTime()-b*864e5).toISOString().slice(0,10));
+  dates=dates.concat(data.days);
+  var today=''; try{today=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());}catch(e){}
+  var days=dates.map(function(d,i){var t=new Date(d+'T12:00:00Z');return {iso:d,past:i<NP,fst:i===NP,today:d===today,wd:WD[t.getUTCDay()],wdl:WDL[t.getUTCDay()],dn:t.getUTCDate(),mon:MON[t.getUTCMonth()],we:t.getUTCDay()===0||t.getUTCDay()===6};});
+  var dayName=function(i){return days[i].wdl+' '+days[i].dn;};
+  function runs(flags){var out=[],st=-1;for(var i=0;i<=flags.length;i++){if(flags[i]){if(st<0)st=i;}else if(st>=0){out.push(st===i-1?dayName(st):dayName(st)+'–'+dayName(i-1));st=-1;}}return out.join(', ');}
+  var rs=data.resorts.map(function(r){
+    var pp=(r.p&&r.p.length===NP)?r.p:[null,null,null,null,null,null,null];
+    var d=pp.map(function(v){return {snow:v==null?0:v,nodata:v==null,past:true,f:{}};}).concat(r.d.map(function(x){return {snow:x[0],rain:x[1],hi:x[2],lo:x[3],wind:x[4],f:{rain:x[1]>=RAIN_IN,wind:x[4]>=WIND_MPH}};}));
+    var past7=pp.some(function(v){return v==null;})?null:pp.reduce(function(a,c){return a+c;},0);
+    var past3=pp.slice(-3).some(function(v){return v==null;})?null:pp.slice(-3).reduce(function(a,c){return a+c;},0);
+    var lo=Math.min(r.fc,r.ots), hi=Math.max(r.fc,r.ots), split=hi-lo>3&&hi>lo*1.4, snow=(r.fc+r.ots)/2;
+    var o={name:r.n,st:r.st,url:/^[a-z0-9-]+\/[a-z0-9-]+$/.test(r.u||'')?'https://www.onthesnow.com/'+r.u+'/skireport':'',open:!!r.o,score:r.s,fc:r.fc,ots:r.ots,drive:r.dr,past7:past7,past3:past3,snow:snow,snowLabel:split?inches(lo,hi):Math.round(snow)+'"',base:r.b,top:r.t,pct:r.pct,lat:r.lat,lon:r.lon,d:d,region:regionOf(r)};
+    o.warn=HZ.map(function(h){var fl=d.map(function(x){return x.f[h[0]];});return fl.some(Boolean)?{k:h[0],label:h[1],when:runs(fl)}:null;}).filter(Boolean);
+    return o;
+  });
+  rs.sort(function(a,b){return (b.open-a.open)||(b.score-a.score)||(b.snow-a.snow);});
+  var open=rs.filter(function(r){return r.open;});
+  open.forEach(function(r,i){r.rank=i+1;});
+  var byReg={};rs.forEach(function(r){(byReg[r.region]=byReg[r.region]||[]).push(r);});
+  var regions=Object.keys(byReg).map(function(name){
+    var all=byReg[name], op=all.filter(function(r){return r.open;});
+    var g={name:name,all:all,op:op,id:'reg-'+name.toLowerCase().replace(/[^a-z]+/g,'-')};
+    var src=op.length?op:all;
+    g.lat=median(src.map(function(r){return r.lat;}));g.lon=median(src.map(function(r){return r.lon;}));
+    var dr=all.map(function(r){return r.drive;});g.driveLo=Math.min.apply(null,dr);g.driveHi=Math.max.apply(null,dr);
+    if(!op.length){g.rankScore=-99;return g;}
+    var b=op.map(function(r){return r.snow;});
+    g.snow=median(b);g.snowLabel=inches(quant(b,.25),quant(b,.75));
+    var med=function(k){var v=op.map(function(r){return r[k];}).filter(function(x){return x!=null;});return v.length?median(v):null;};
+    g.past7=med('past7');g.past3=med('past3');
+    var bs=op.filter(function(r){return r.top!=null;});
+    g.base=bs.length?Math.round(median(bs.map(function(r){return r.base==null?r.top:r.base;}))):null;g.top=bs.length?Math.round(median(bs.map(function(r){return r.top;}))):null;
+    var top3=op.slice(0,3).map(function(r){return r.score;});g.rankScore=top3.reduce(function(a,c){return a+c;},0)/top3.length;
+    g.d=days.map(function(dy,i){return {snow:median(op.map(function(r){return r.d[i].snow;})),past:dy.past,region:true,f:{}};});
+    g.warn=HZ.map(function(h){var n=op.filter(function(r){return r.warn.some(function(w){return w.k===h[0];});}).length;return n?{k:h[0],label:h[1],when:n===op.length?(op.length===1?'the 1 open resort':'all '+n+' open resorts'):n+' of '+op.length+' open resorts'}:null;}).filter(Boolean);
+    return g;
+  });
+  regions.sort(function(a,b){return b.rankScore-a.rankScore;});
+  regions.forEach(function(g,i){g.rank=i+1;});
+  var act=open.length?open:rs;
+  var fd=days.filter(function(x){return !x.past;});
+  return {dates:dates,np:NP,nf:fd.length,days:days,rs:rs,open:open,regions:regions,updated:data.updated,
+    snowMax:Math.max.apply(null,act.map(function(r){return Math.max(r.snow,r.past7||0);}).concat([1])),
+    groundMax:Math.max.apply(null,act.map(function(r){return r.top||0;}).concat([1])),
+    dayMax:Math.max.apply(null,[].concat.apply([],act.map(function(r){return r.d.map(function(x){return x.snow;});})).concat([1])),
+    period:fd[0].wdl+' '+fd[0].mon+' '+fd[0].dn+' to '+fd[fd.length-1].wdl+' '+fd[fd.length-1].mon+' '+fd[fd.length-1].dn};
+}
+
+/* ---- rows ---- */
+function strip(it,isHead){
+  var h='<div class="strip" style="grid-template-columns:repeat('+S.days.length+',minmax(0,1fr))">';
+  if(isHead) h+='<div class="grp" style="grid-column:1/'+(S.np+1)+'">already fell</div><div class="grp" style="grid-column:'+(S.np+1)+'/-1">forecast</div>';
+  S.days.forEach(function(dy,i){
+    var label='<span class="dl"><b>'+dy.wd+'</b>'+dy.dn+'</span>', cls='day'+(dy.we?' we':'')+(dy.past?' past':'')+(dy.fst?' fst':'')+(dy.today?' today':'');
+    if(isHead){h+='<div class="'+cls+'"'+(dy.today?' style="padding-top:9px"':'')+'>'+label+'</div>';return;}
+    var d=it.d[i], bar=d.snow>=0.5?Math.max(2,Math.round(28*d.snow/S.dayMax)):0;
+    var fl=HZ.filter(function(z){return d.f[z[0]];});
+    var tip=dy.wdl+' '+dy.mon+' '+dy.dn+(dy.today?' (today)':'')+'\n'+(d.snow>=0.05?d.snow.toFixed(1)+'" of snow':'No snow');
+    if(d.nodata) tip=dy.wdl+' '+dy.mon+' '+dy.dn+'\nNo report for this day';
+    else if(d.past) tip+=d.region?' (already fell, typical for the region)':' reported by the resort';
+    else if(d.hi!=null){tip+='\nHigh '+d.hi+'°F, low '+d.lo+'°F\nWind up to about '+d.wind+' mph';if(d.rain>=0.01)tip+='\nRain '+d.rain.toFixed(2)+'"';}
+    else tip+=' (typical for the region)';
+    h+='<div class="'+cls+(fl.length?' flag':'')+'" data-tip="'+esc(tip)+'"><div class="plot">'+(d.snow>=2?'<b>'+Math.round(d.snow)+'</b>':'')+(bar?'<i style="height:'+bar+'px"></i>':'')+'</div>'
+      +(fl.length?'<div class="hz">'+fl.map(function(z){return glyph(z[0],12);}).join('')+'</div>':'')+label+'</div>';
+  });
+  return h+'</div>';
+}
+function pastCell(it,k,cap,first){var v=it[k];return '<div class="cell'+(first?' c1':'')+'"><span class="v">'+(v==null?'–':Math.round(v)+'"')+'</span><span class="cap">'+cap+'</span><div class="track p">'+(v==null?'':'<i style="width:'+Math.round(100*v/S.snowMax)+'%"></i>')+'</div></div>';}
+function pastCells(it){return pastCell(it,'past7','past 7 d',true)+pastCell(it,'past3','past 3 d');}
+function snowCell(it){return '<div class="cell"><span class="v">'+esc(it.snowLabel)+'</span><span class="cap">next '+S.nf+' d</span><div class="track"><i style="width:'+Math.round(100*it.snow/S.snowMax)+'%"></i></div></div>';}
+function groundCell(it){
+  if(it.top==null) return '<div class="cell"><span class="v">–</span><span class="cap">on ground</span><div class="track g"></div></div>';
+  var b=it.base==null?it.top:it.base, l=100*Math.min(b,it.top)/S.groundMax, w=100*Math.abs(it.top-b)/S.groundMax;
+  return '<div class="cell"><span class="v">'+inches(Math.min(b,it.top),Math.max(b,it.top))+'</span><span class="cap">on ground</span><div class="track g"><i style="left:'+Math.min(l,94).toFixed(1)+'%;width:'+w.toFixed(1)+'%"></i></div></div>';
+}
+function chips(w){return w&&w.length?'<div class="warn">'+w.map(function(x){return '<span class="chip">'+glyph(x.k,13)+esc(x.label+(x.when?': '+x.when:''))+'</span>';}).join('')+'</div>':'';}
+function resortRow(r,showRegion){
+  var sub=(showRegion==='st'?[r.st]:[]).concat([r.open?r.pct+'% open':'closed']);
+  return '<div class="row'+(r.open?'':' closed')+'"><div class="rk">'+(r.open?r.rank:'–')+'</div><div class="who"><div class="nm">'+(r.url?'<a class="rl" href="'+r.url+'" target="_blank" rel="noopener">'+esc(r.name)+'<svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2H10v5.5M10 2L2.5 9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></a>':esc(r.name))+'</div><div class="sb">'+esc(sub.join(' · '))+'</div></div>'
+    +pastCells(r)+snowCell(r)+(r.open?groundCell(r):groundCell({top:null}))+strip(r)+(r.open?chips(r.warn):'')+'</div>';
+}
+/* each list sorts on its own: rank (best first), name, or one of the snow columns */
+var LS={top:{k:'rank',dir:1},reg:{k:'rank',dir:1},az:{k:'name',dir:1}};
+function sval(it,k){
+  if(k==='name') return it.name;
+  if(k==='rank') return it.rank==null?null:it.rank;
+  if(k==='ground') return it.open===false||it.top==null?null:it.top;
+  return it[k]==null?null:it[k];
+}
+function sorted(arr,st){return arr.slice().sort(function(a,b){var x=sval(a,st.k), y=sval(b,st.k);
+  if(x==null||y==null){return x==null&&y==null?a.name.localeCompare(b.name):(x==null?1:-1);}
+  return (typeof x==='number'?x-y:String(x).localeCompare(String(y)))*st.dir||a.name.localeCompare(b.name);});}
+function hb(list,k,label){var st=LS[list], on=st.k===k;
+  return '<button type="button" class="hs" data-list="'+list+'" data-k="'+k+'" aria-pressed="'+on+'">'+label+(on?(st.dir>0?' ▲':' ▼'):'')+'</button>';}
+function headRow(first,list){
+  var bar='<div class="seg sortbar" role="group" aria-label="Sort this list"><span>Sort</span>'+[['rank','Best'],['name','Name'],['past7','Past 7'],['past3','Past 3'],['snow','Next '+S.nf],['ground','On ground']].map(function(c){
+    var st=LS[list], on=st.k===c[0];return '<button type="button" data-list="'+list+'" data-k="'+c[0]+'" aria-pressed="'+on+'">'+c[1]+(on?(st.dir>0?' ▲':' ▼'):'')+'</button>';}).join('')+'</div>';
+  return bar+'<div class="row head"><div style="text-align:right">'+hb(list,'rank','#')+'</div><div>'+hb(list,'name',first)+'</div><div>'+hb(list,'past7','Past 7 days')+'</div><div>'+hb(list,'past3','Past 3 days')+'</div><div>'+hb(list,'snow','Next '+S.nf+' days')+'</div><div>'+hb(list,'ground','On the ground')+'</div>'+strip(null,true)+'</div>';}
+function drawTop(){$('top10').innerHTML=headRow('Resort','top')+sorted(S.open.slice(0,10),LS.top).map(function(r){return resortRow(r,true);}).join('');}
+function drawRegions(){
+  var was={};[].forEach.call(document.querySelectorAll('details.region'),function(d){was[d.id]=d.open;});
+  $('regions').innerHTML=headRow('Region','reg')+sorted(S.regions,LS.reg).map(regionBlock).join('');
+  [].forEach.call(document.querySelectorAll('details.region'),function(d){if(was[d.id])d.open=true;});
+}
+function drawAz(){$('az-rows').innerHTML=headRow('Resort','az')+sorted(S.rs,LS.az).map(function(r){return resortRow(r,'st');}).join('');}
+
+function regionBlock(g){
+  var sub=(g.op.length?g.op.length+' of '+g.all.length+' open':'none of '+g.all.length+' open yet');
+  if(g.op.length) sub+=' · best: '+g.op.slice(0,2).map(function(r){return r.name;}).join(', ');
+  var sum='<summary class="row"><span class="chev"></span><div class="who"><div class="nm">'+esc(g.name)+'</div><div class="sb">'+esc(sub)+'</div></div>';
+  if(g.op.length) sum+=pastCells(g)+snowCell(g)+groundCell(g)+strip(g)+chips(g.warn);
+  else sum+='<div class="cell c1"><span class="v">–</span></div><div class="cell"><span class="v">–</span></div><div class="cell"><span class="v">–</span></div><div class="cell"><span class="v">–</span></div><div></div>';
+  return '<details class="region" id="'+g.id+'">'+sum+'</summary><div class="inner">'+sorted(g.all,LS.reg).map(function(r){return resortRow(r,false);}).join('')+'</div></details>';
+}
+
+/* ---- map ---- */
+function drawMap(){
+  var box=$('map'), w=box.clientWidth||700, f=Math.max(1,Math.min(1.7,(700/w)*0.86));
+  var act=S.regions.filter(function(g){return g.op.length;}), sMax=Math.max.apply(null,act.map(function(g){return g.snow;}).concat([1]));
+  var R=function(v){return (9+11*Math.sqrt(v/sMax))*Math.min(f,1.35);};
+  var s='<svg viewBox="0 '+MAPY+' '+MAPW+' '+MAPH+'" width="100%" role="img" aria-label="Map of the Northeast showing inches of new snow expected in each ski region">'+STATIC_MAP;
+  S.rs.forEach(function(r){var p=proj(r.lon,r.lat), top=r.open&&r.rank<=10, m=Math.min(f,1.3);
+    s+=r.open?'<circle cx="'+p[0].toFixed(1)+'" cy="'+p[1].toFixed(1)+'" r="'+((top?3.6:2.3)*m).toFixed(1)+'" fill="var(--ink)" stroke="var(--panel)" stroke-width="'+(top?1.4:1)+'"/>'
+      :'<circle cx="'+p[0].toFixed(1)+'" cy="'+p[1].toFixed(1)+'" r="'+(2.1*m).toFixed(1)+'" fill="var(--panel)" stroke="var(--muted)" stroke-width="1"/>';});
+  act.slice().sort(function(a,b){return b.snow-a.snow;}).forEach(function(g){
+    var p=proj(g.lon,g.lat), x=p[0], y=p[1], r=R(g.snow), o=OFF[g.name]||[1,0,'start'], far=Math.abs(o[0])>1||Math.abs(o[1])>1, fs=12*f;
+    var lx=far?x+o[0]:x+o[0]*(r+5), ly=far?y+o[1]:y+o[1]*(r+fs+1)+fs*0.35;
+    s+='<g class="bubble" data-reg="'+g.id+'" data-tip="'+esc(g.name+'\n'+g.snowLabel+' of new snow expected\n'+g.op.length+' of '+g.all.length+' resorts open\nTap to see its resorts')+'">';
+    s+='<circle cx="'+x.toFixed(1)+'" cy="'+y.toFixed(1)+'" r="'+r.toFixed(1)+'" fill="var(--snow)" stroke="var(--panel)" stroke-width="2"/><text x="'+x.toFixed(1)+'" y="'+(y+fs*0.36).toFixed(1)+'" font-size="'+fs.toFixed(1)+'" font-weight="600" fill="var(--on-snow)" text-anchor="middle">'+Math.round(g.snow)+'</text>';
+    if(far) s+='<line x1="'+(x+Math.sign(o[0])*(r+2)).toFixed(1)+'" y1="'+(y+(o[1]>0?3:-3)).toFixed(1)+'" x2="'+(lx-Math.sign(o[0])*4).toFixed(1)+'" y2="'+(ly-fs*0.35).toFixed(1)+'" stroke="var(--muted)" stroke-width="1"/>';
+    s+='<text x="'+lx.toFixed(1)+'" y="'+ly.toFixed(1)+'" font-size="'+fs.toFixed(1)+'" font-weight="600" fill="var(--ink)" text-anchor="'+o[2]+'" paint-order="stroke" stroke="var(--panel)" stroke-width="'+(3.5*f).toFixed(1)+'">'+esc(SHORT[g.name]||g.name)+'</text></g>';
+  });
+  var hf=Math.min(f,1.4);
+  s+='<g transform="translate('+HOME[0]+' '+HOME[1]+') scale('+hf+')"><path d="M0 -7l7 6h-2v6h-10v-6h-2z" fill="var(--ink)" stroke="var(--panel)" stroke-width="1.5"/><text x="10" y="5" font-size="11.5" font-weight="600" fill="var(--ink)" paint-order="stroke" stroke="var(--panel)" stroke-width="3">Home</text></g>';
+  box.innerHTML=s+'</svg>';
+}
+
+function render(){
+  var top=S.open[0], n=S.nf;
+  var u=new Date(S.updated+'T12:00:00Z');$('meta').textContent='Forecast for '+S.period+' · resort reports as of '+(isNaN(u)?S.updated:MON[u.getUTCMonth()]+' '+u.getUTCDate());
+  if(top){
+    var nr=S.open.filter(function(r){return r.warn.some(function(w){return w.k==='rain';});}).length, nw=S.open.filter(function(r){return r.warn.some(function(w){return w.k==='wind';});}).length;
+    var hz=nr||nw?[nr?'Rain is flagged at '+nr:'', nw?(nr?'strong wind at ':'Strong wind is flagged at ')+nw:''].filter(Boolean).join(' and ')+' of them.':'No rain or strong wind is flagged at any of them.';
+    $('lede').textContent=top.name+' leads: about '+top.snowLabel+' of new snow in the next '+n+' days'+(top.top!=null?', with '+inches(Math.min(top.base==null?top.top:top.base,top.top),top.top)+' on the ground':'')+'. '+S.open.length+' of '+S.rs.length+' resorts are open. '+hz;
+  } else $('lede').textContent='No resorts are reporting open yet. Forecast snow is shown for when they do.';
+  $('map-sub').textContent='Number in each circle: inches of new snow expected, '+S.period;
+  $('map-legend').innerHTML='<span><svg width="18" height="18"><circle cx="9" cy="9" r="8.5" fill="var(--snow)"/><text x="9" y="13" font-size="10" font-weight="600" fill="var(--on-snow)" text-anchor="middle">11</text></svg> Inches of new snow, by region (tap for its resorts)</span>'
+    +'<span><svg width="12" height="12"><circle cx="6" cy="6" r="4.2" fill="var(--ink)"/></svg> Top 10 resort</span><span><svg width="10" height="10"><circle cx="5" cy="5" r="2.8" fill="var(--ink)"/></svg> Open</span><span><svg width="10" height="10"><circle cx="5" cy="5" r="2.8" fill="var(--panel)" stroke="var(--muted)"/></svg> Closed</span>'
+    +'<span><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--muted)" stroke-width="1.3" stroke-dasharray="6 4"/></svg> Rough drive time from home</span>';
+  drawMap();
+  drawTop();drawRegions();drawAz();
+  $('az-n').textContent='('+S.rs.length+')';
+  $('tbl-n').textContent='('+S.rs.length+' resorts)';
+  $('meas').insertAdjacentHTML('beforeend',MEAS.map(function(m){return '<button type="button" data-m="'+m[0]+'" aria-pressed="'+(m[0]===TS.m)+'">'+m[1]+'</button>';}).join(''));
+  drawTable();
+}
+
+/* ---- the full table ---- */
+var TS={k:'rank',dir:1,m:'snow'};
+var MEAS=[['snow','Snow (in)',1],['rain','Rain (in)',2],['hi','High (°F)',0],['lo','Low (°F)',0],['wind','Wind (mph)',0]];
+function dmax(r,k){return Math.max.apply(null,r.d.filter(function(x){return !x.past;}).map(function(x){return x[k];}));}
+function tcols(){
+  var c=[
+    {k:'name',h:'Resort',l:1,get:function(r){return r.name;}},
+    {k:'rank',h:'Rank',get:function(r){return r.open?r.rank:null;}},
+    {k:'st',h:'State',l:1,get:function(r){return r.st;}},
+    {k:'region',h:'Region',l:1,get:function(r){return SHORT[r.region]||r.region;}},
+    {k:'open',h:'Status',l:1,get:function(r){return r.open?'Open':'Closed';}},
+    {k:'drive',h:'Drive (h)',d:1,get:function(r){return r.drive;}},
+    {k:'past7',h:'Past 7 days (in)',d:1,get:function(r){return r.past7;}},
+    {k:'past3',h:'Past 3 days (in)',d:1,get:function(r){return r.past3;}},
+    {k:'fc',h:'Next 7 days, model (in)',d:1,get:function(r){return r.fc;}},
+    {k:'ots',h:'Next 7 days, OnTheSnow (in)',d:1,get:function(r){return r.ots;}},
+    {k:'base',h:'Base depth (in)',get:function(r){return r.open?r.base:null;}},
+    {k:'top',h:'Summit depth (in)',get:function(r){return r.open?r.top:null;}},
+    {k:'pct',h:'Trails open (%)',get:function(r){return r.open?r.pct:null;}},
+    {k:'rain',h:'Rain, total (in)',d:2,get:function(r){return r.d.reduce(function(a,x){return a+(x.rain||0);},0);}},
+    {k:'wind',h:'Peak wind (mph)',get:function(r){return dmax(r,'wind');}},
+    {k:'hi',h:'Warmest high (°F)',get:function(r){return dmax(r,'hi');}},
+    {k:'score',h:'Score',get:function(r){return r.score;}}];
+  return c;
+}
+function dayCols(m){var mm=MEAS.filter(function(x){return x[0]===m;})[0];
+  return S.days.map(function(dy,i){return {k:'d'+i,h:dy.wd+' '+dy.dn+(dy.today?' (today)':'')+(dy.past?' fell':''),we:dy.we,d:mm[2],get:function(r){return r.d[i][m];}};});}
+function fmt(v,c){return v==null?'–':typeof v==='number'?(c.d?v.toFixed(c.d):String(Math.round(v))):String(v);}
+function drawTable(){
+  var cols=tcols().concat(dayCols(TS.m)), sc=cols.filter(function(c){return c.k===TS.k;})[0]||cols[1];
+  var rows=S.rs.slice().sort(function(a,b){var x=sc.get(a), y=sc.get(b);
+    if(x==null||y==null) return (x==null)-(y==null);
+    return (typeof x==='number'?x-y:String(x).localeCompare(String(y)))*TS.dir||a.name.localeCompare(b.name);});
+  var h='<thead><tr>'+cols.map(function(c){var on=c.k===sc.k;
+    return '<th scope="col" class="'+(c.l?'l':'')+(c.we?' we':'')+'"'+(on?' aria-sort="'+(TS.dir>0?'ascending':'descending')+'"':'')+'><button type="button" data-k="'+c.k+'">'+esc(c.h)+(on?(TS.dir>0?' ▲':' ▼'):'')+'</button></th>';}).join('')+'</tr></thead><tbody>';
+  rows.forEach(function(r){h+='<tr'+(r.open?'':' class="closed"')+'>'+cols.map(function(c,i){
+    var v=esc(fmt(c.get(r),c));
+    if(i===0) return '<td>'+(r.url?'<a class="rl" href="'+r.url+'" target="_blank" rel="noopener">'+v+'</a>':v)+'</td>';
+    return '<td class="'+(c.l?'l':'')+(c.we?' we':'')+'">'+v+'</td>';}).join('')+'</tr>';});
+  $('grid').innerHTML=h+'</tbody>';
+}
+function csvText(){
+  var cols=tcols();
+  MEAS.forEach(function(m){S.days.forEach(function(dy,i){if(dy.past&&m[0]!=='snow')return;cols.push({h:S.dates[i]+' '+m[1]+(dy.past?' reported':''),d:m[2],get:function(r){return r.d[i][m[0]];}});});});
+  var q=function(v){v=String(v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;};
+  var rows=S.rs.slice().sort(function(a,b){return (b.open-a.open)||((a.rank||0)-(b.rank||0))||a.name.localeCompare(b.name);});
+  return [cols.map(function(c){return q(c.h);}).join(',')].concat(rows.map(function(r){return cols.map(function(c){var v=c.get(r);return q(v==null?'':typeof v==='number'&&c.d?v.toFixed(c.d):v);}).join(',');})).join('\n');
+}
+
+/* ---- behaviour ---- */
+function wire(){
+  var tog=$('tog');
+  function sync(){var ds=document.querySelectorAll('details.region'), all=ds.length&&[].every.call(ds,function(d){return d.open;});tog.textContent=all?'Close all regions':'Open all regions';tog.setAttribute('aria-pressed',all?'true':'false');}
+  tog.addEventListener('click',function(){var ds=document.querySelectorAll('details.region'), all=[].every.call(ds,function(d){return d.open;});[].forEach.call(ds,function(d){d.open=!all;});sync();});
+  $('regions').addEventListener('toggle',sync,true);
+  $('grid').addEventListener('click',function(e){var b=e.target.closest('button[data-k]');if(!b)return;var k=b.getAttribute('data-k');
+    if(TS.k===k)TS.dir=-TS.dir;else{TS.k=k;TS.dir=/^(name|st|region|open|rank|drive)$/.test(k)?1:-1;}drawTable();
+    var nb=$('grid').querySelector('button[data-k="'+k+'"]');if(nb)nb.focus({preventScroll:true});});
+  $('meas').addEventListener('click',function(e){var b=e.target.closest('button[data-m]');if(!b)return;TS.m=b.getAttribute('data-m');
+    [].forEach.call($('meas').querySelectorAll('button'),function(x){x.setAttribute('aria-pressed',x===b?'true':'false');});drawTable();});
+  $('copy').addEventListener('click',function(){var t=csvText(), btn=$('copy'), box=$('csv');
+    var done=function(){btn.textContent='Copied';setTimeout(function(){btn.textContent='Copy as CSV';},1800);};
+    var fallback=function(){box.value=t;box.hidden=false;box.focus();box.select();btn.textContent='Select all and copy the text below';};
+    try{navigator.clipboard.writeText(t).then(done,fallback);}catch(err){fallback();}});
+  var tip=$('tip'), app=$('app'), cur=null;
+  function show(el){cur=el;tip.textContent=el.getAttribute('data-tip');tip.hidden=false;
+    var a=app.getBoundingClientRect(), b=el.getBoundingClientRect(), tw=tip.offsetWidth, th=tip.offsetHeight;
+    var x=b.left-a.left+b.width/2-tw/2, y=b.top-a.top-th-6;x=Math.max(4,Math.min(x,a.width-tw-4));if(y<0)y=b.bottom-a.top+6;
+    tip.style.left=x+'px';tip.style.top=y+'px';}
+  function hide(){cur=null;tip.hidden=true;}
+  app.addEventListener('pointerover',function(e){if(e.pointerType==='touch')return;var el=e.target.closest('[data-tip]');if(el)show(el);else if(cur)hide();});
+  app.addEventListener('pointerleave',hide);
+  app.addEventListener('click',function(e){
+    var hs=e.target.closest('button[data-list]');
+    if(hs){var list=hs.getAttribute('data-list'), k=hs.getAttribute('data-k'), st=LS[list], wide=hs.className==='hs';
+      if(st.k===k)st.dir=-st.dir;else{st.k=k;st.dir=(k==='name'||k==='rank')?1:-1;}
+      (list==='top'?drawTop:list==='reg'?drawRegions:drawAz)();if(list==='reg')sync();
+      var box=$(list==='top'?'top10':list==='reg'?'regions':'az-rows'), nb=box.querySelector((wide?'.hs':'.sortbar button')+'[data-k="'+k+'"]');if(nb)nb.focus({preventScroll:true});
+      hide();return;}
+    var bub=e.target.closest('.bubble');
+    if(bub){var d=document.getElementById(bub.getAttribute('data-reg'));if(d){d.open=true;sync();d.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});}hide();return;}
+    var el=e.target.closest('.day[data-tip]');
+    if(el&&!el.closest('summary')){if(cur===el)hide();else show(el);}else if(cur)hide();
+  });
+  var t=null, lastW=$('map').clientWidth;
+  if(window.ResizeObserver) new ResizeObserver(function(){var w=$('map').clientWidth;if(Math.abs(w-lastW)<8)return;lastW=w;clearTimeout(t);t=setTimeout(drawMap,80);}).observe($('map'));
+}
+
+fetch('data.json').then(function(r){if(!r.ok)throw new Error(r.status);return r.json();}).then(function(data){S=shape(data);render();wire();})
+  .catch(function(){$('lede').textContent='The latest numbers could not be loaded. Reload the page to try again.';});
+})();
+</script>
+</body>
+</html>
