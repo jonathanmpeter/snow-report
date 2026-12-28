@@ -490,7 +490,7 @@ function wire(){
 /* Visit counter: one row per browser session, sent to the page owner's private spreadsheet. Nothing that names a person.
    Runs only on the github.io site and only once VISIT_URL is filled in. Open the page once with ?me=1 to stop counting
    that browser (?me=0 turns it back on). A link shared as ?from=some-label logs that label as where the visit came from. */
-var VISIT_URL='';
+var VISIT_URL='https://script.google.com/macros/s/AKfycbxdEJVtAFK6OkK282L7WhHZ5O1scZOoi9m1F_-pp9atIEKwDpTM76QZIyapodAcdto/exec';
 (function(){try{
   if(!VISIT_URL||!/\.github\.io$/.test(location.hostname))return;
   var q=location.search, note=document.getElementById('visit-note');
