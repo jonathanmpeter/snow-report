@@ -191,6 +191,7 @@ a{color:inherit}
       <p><b>Tap a resort's name</b> to open its own snow report on OnTheSnow (trail and lift status, recent snowfall, webcams).</p>
       <p><b>The table</b> at the bottom holds every number on this page. "Model" snow is worked out from the MET Norway forecast; "OnTheSnow" snow is that site's own 8-day forecast. Copy as CSV gives text you can paste into a spreadsheet.</p>
       <p>Resort reports: OnTheSnow. Weather forecast: MET Norway (about nine days ahead; the later days are less certain).</p>
+      <p id="visit-note" hidden>This page keeps a simple count of visits: the time, the site that linked here, and the visitor's time zone, language and screen size. No names, no addresses, no cookies.</p>
     </details>
   </section>
   <div class="tip" id="tip" hidden></div>
@@ -485,6 +486,24 @@ function wire(){
   var t=null, lastW=$('map').clientWidth;
   if(window.ResizeObserver) new ResizeObserver(function(){var w=$('map').clientWidth;if(Math.abs(w-lastW)<8)return;lastW=w;clearTimeout(t);t=setTimeout(drawMap,80);}).observe($('map'));
 }
+
+/* Visit counter: one row per browser session, sent to the page owner's private spreadsheet. Nothing that names a person.
+   Runs only on the github.io site and only once VISIT_URL is filled in. Open the page once with ?me=1 to stop counting
+   that browser (?me=0 turns it back on). A link shared as ?from=some-label logs that label as where the visit came from. */
+var VISIT_URL='';
+(function(){try{
+  if(!VISIT_URL||!/\.github\.io$/.test(location.hostname))return;
+  var q=location.search, note=document.getElementById('visit-note');
+  if(note)note.hidden=false;
+  if(/[?&]me=1\b/.test(q))localStorage.setItem('snow-nocount','1');
+  if(/[?&]me=0\b/.test(q))localStorage.removeItem('snow-nocount');
+  if(localStorage.getItem('snow-nocount')||sessionStorage.getItem('snow-counted'))return;
+  sessionStorage.setItem('snow-counted','1');
+  var from=(q.match(/[?&]from=([A-Za-z0-9_-]{1,40})/)||[])[1], ref='';
+  try{ref=document.referrer?new URL(document.referrer).hostname:'';}catch(e){}
+  fetch(VISIT_URL,{method:'POST',mode:'no-cors',keepalive:true,body:JSON.stringify({ref:from?'link: '+from:(ref||'direct'),
+    tz:Intl.DateTimeFormat().resolvedOptions().timeZone||'',lang:navigator.language||'',device:window.innerWidth<=780?'phone':'computer',w:window.innerWidth})}).catch(function(){});
+}catch(e){}})();
 
 fetch('data.json').then(function(r){if(!r.ok)throw new Error(r.status);return r.json();}).then(function(data){S=shape(data);render();wire();})
   .catch(function(){$('lede').textContent='The latest numbers could not be loaded. Reload the page to try again.';});
