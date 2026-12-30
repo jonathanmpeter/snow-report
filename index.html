@@ -168,13 +168,13 @@ a{color:inherit}
   </section>
 
   <section class="card" id="top10-card">
-    <div class="cardhead"><h2>Top 10 right now<span class="passtag" hidden></span></h2><p>Tap a column heading to sort · tap a name for that resort's snow report</p></div>
+    <div class="cardhead"><h2><span id="top10-h">Top 10 right now</span><span class="passtag" hidden></span></h2><p>Tap a column heading to sort every list on the page · tap a name for that resort's snow report</p></div>
     <div id="top10"></div>
   </section>
 
   <section class="card" id="regions-card">
     <div class="cardhead"><h2>By region<span class="passtag" hidden></span></h2><button class="tog" id="tog" type="button" aria-pressed="false">Open all regions</button></div>
-    <p class="meta" style="margin:0 0 8px">Best conditions first. Tap a region to see its resorts. Tap a column heading to sort.</p>
+    <p class="meta" style="margin:0 0 8px">Tap a region to see its resorts. Tap a column heading to sort every list on the page.</p>
     <div id="regions"></div>
   </section>
 
@@ -351,8 +351,10 @@ function resortRow(r,showRegion){
   return '<div class="row'+(r.open?'':' closed')+'"><div class="rk">'+(r.open?r.rank:'–')+'</div><div class="who"><div class="nm">'+(r.url?'<a class="rl" href="'+r.url+'" target="_blank" rel="noopener">'+esc(r.name)+'<svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2H10v5.5M10 2L2.5 9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></a>':esc(r.name))+ind+'</div><div class="sb">'+esc(sub.join(' · '))+'</div></div>'
     +pastCells(r)+snowCell(r)+(r.open?groundCell(r):groundCell({top:null}))+strip(r)+(r.open?chips(r.warn):'')+'</div>';
 }
-/* each list sorts on its own: rank (best first), name, or one of the snow columns */
-var LS={top:{k:'rank',dir:1},reg:{k:'rank',dir:1},az:{k:'name',dir:1}};
+/* One sort for the whole page: tapping a column heading in any list re-sorts all of them (rank = best first, name, or a snow column).
+   Until the first tap, the bottom list stays alphabetical. */
+var G={k:'rank',dir:1}, LS={top:G,reg:G,az:{k:'name',dir:1}};
+var SORTLBL={past7:'snow in the past 7 days',past3:'snow in the past 3 days',snow:'snow forecast for the next 7 days',ground:'snow on the ground'};
 function sval(it,k){
   if(k==='name') return it.name;
   if(k==='rank') return it.rank==null?null:it.rank;
@@ -368,13 +370,17 @@ function headRow(first,list){
   var bar='<div class="seg sortbar" role="group" aria-label="Sort this list"><span>Sort</span>'+[['rank','Best'],['name','Name'],['past7','Past 7'],['past3','Past 3'],['snow','Next '+S.nf],['ground','On ground']].map(function(c){
     var st=LS[list], on=st.k===c[0];return '<button type="button" data-list="'+list+'" data-k="'+c[0]+'" aria-pressed="'+on+'">'+c[1]+(on?(st.dir>0?' ▲':' ▼'):'')+'</button>';}).join('')+'</div>';
   return bar+'<div class="row head"><div style="text-align:right">'+hb(list,'rank','#')+'</div><div>'+hb(list,'name',first)+'</div><div>'+hb(list,'past7','Past 7 days')+'</div><div>'+hb(list,'past3','Past 3 days')+'</div><div>'+hb(list,'snow','Next '+S.nf+' days')+'</div><div>'+hb(list,'ground','On the ground')+'</div>'+strip(null,true)+'</div>';}
-function drawTop(){$('top10').innerHTML=headRow('Resort','top')+sorted(S.open.slice(0,10),LS.top).map(function(r){return resortRow(r,true);}).join('');}
+function drawTop(){var st=LS.top, own=!SORTLBL[st.k];   // by rank or name: the ten best, in that order; by a snow column: the ten highest (or lowest) of every open resort
+  var list=own?sorted(S.open.slice(0,10),st):sorted(S.open,st).slice(0,10);
+  $('top10-h').textContent=own?'Top 10 right now':(st.dir<0?'Top 10 by ':'Lowest 10 by ')+SORTLBL[st.k];
+  $('top10').innerHTML=headRow('Resort','top')+list.map(function(r){return resortRow(r,true);}).join('');}
 function drawRegions(){
   var was={};[].forEach.call(document.querySelectorAll('details.region'),function(d){was[d.id]=d.open;});
   $('regions').innerHTML=headRow('Region','reg')+sorted(S.regions,LS.reg).map(regionBlock).join('');
   [].forEach.call(document.querySelectorAll('details.region'),function(d){if(was[d.id])d.open=true;});
 }
-function drawAz(){$('az-rows').innerHTML=headRow('Resort','az')+sorted(S.rs,LS.az).map(function(r){return resortRow(r,'st');}).join('');}
+function drawAz(){$('az-t').textContent='All '+(PASS==='indy'&&hasIndy()?'Indy Pass ':'')+'resorts'+(LS.az.k==='name'?', A to Z':'');
+  $('az-rows').innerHTML=headRow('Resort','az')+sorted(S.rs,LS.az).map(function(r){return resortRow(r,'st');}).join('');}
 
 function regionBlock(g){
   var sub=(g.op.length?g.op.length+' of '+g.all.length+' open':'none of '+g.all.length+' open yet');
@@ -413,7 +419,7 @@ function render(){
   [].forEach.call(document.querySelectorAll('#pass button'),function(b){b.setAttribute('aria-pressed',String((b.getAttribute('data-pass')==='indy')===indy));});
   [].forEach.call(document.querySelectorAll('.flk-slot'),function(x){x.innerHTML=flake(13);});
   [].forEach.call(document.querySelectorAll('.passtag'),function(x){x.hidden=!indy;x.innerHTML=flake(13)+'Indy Pass only';});
-  $('az-t').textContent=indy?'All Indy Pass resorts, A to Z':'All resorts, A to Z';
+
   var u=new Date(S.updated+'T12:00:00Z');$('meta').textContent='Forecast for '+S.period+' · resort reports as of '+(isNaN(u)?S.updated:MON[u.getUTCMonth()]+' '+u.getUTCDate());
   if(top){
     var nr=S.open.filter(function(r){return r.warn.some(function(w){return w.k==='rain';});}).length, nw=S.open.filter(function(r){return r.warn.some(function(w){return w.k==='wind';});}).length;
@@ -514,9 +520,11 @@ function wire(){
   app.addEventListener('click',function(e){
     var hs=e.target.closest('button[data-list]');
     if(hs){var list=hs.getAttribute('data-list'), k=hs.getAttribute('data-k'), st=LS[list], wide=hs.className==='hs';
-      if(st.k===k)st.dir=-st.dir;else{st.k=k;st.dir=(k==='name'||k==='rank')?1:-1;}
-      (list==='top'?drawTop:list==='reg'?drawRegions:drawAz)();if(list==='reg')sync();
-      var box=$(list==='top'?'top10':list==='reg'?'regions':'az-rows'), nb=box.querySelector((wide?'.hs':'.sortbar button')+'[data-k="'+k+'"]');if(nb)nb.focus({preventScroll:true});
+      var nd=st.k===k?-st.dir:((k==='name'||k==='rank')?1:-1);G.k=k;G.dir=nd;   // st is this list's sort before the tap
+      LS.az=G;var y0=hs.getBoundingClientRect().top;
+      drawTop();drawRegions();drawAz();sync();
+      var box=$(list==='top'?'top10':list==='reg'?'regions':'az-rows'), nb=box.querySelector((wide?'.hs':'.sortbar button')+'[data-k="'+k+'"]');
+      if(nb){nb.focus({preventScroll:true});window.scrollBy(0,nb.getBoundingClientRect().top-y0);}   // keep the tapped heading where it was while lists above it change
       hide();return;}
     var bub=e.target.closest('.bubble');
     if(bub){var d=document.getElementById(bub.getAttribute('data-reg'));if(d){d.open=true;sync();d.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});}hide();return;}

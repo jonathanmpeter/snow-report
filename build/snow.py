@@ -158,11 +158,12 @@ def main():
     json.dump(page, open(f"{out}/data.json", "w"), separators=(",", ":"))
     rows = [r for r in rows if not r["small"]]            # the printed ranking keeps to ski areas with 20+ trails
     span = rows[0]["days"]; print(f"Forecast window: {span[0]['date']} to {span[-1]['date']} ({len(span)} days). Temps/snow at mid-mountain. Inches, deg F.")
+    print("[Indy] after a name = the resort takes the Indy Pass; [Indy, discount only] = partner mountain, discounted tickets rather than free days.")
     print("Score | Resort (state, ~drive hrs) | snow fcst (met.no / OnTheSnow 8d) | rain | thaw days | fresh snow after last thaw/rain | depth | last 72h | runs open | lifts")
     for group, title in ((True, "OPEN"), (False, "NOT OPEN / LIMITED (not ranked)")):
         print(f"\n== {title} ==")
         for r in [r for r in rows if r["open"] == group]:
-            print(f'{r["score"]:>3} | {r["name"]} ({r["st"]}, ~{r["drive_h"]}h) | {r["snow_fc"]}" / {r["ots_fc"]}" | {r["rain"]}" | {r["thaw_days"]} | {r["fresh_after"]}" | {r["depth"]}" | {r["last72"]}" | {r["runs"]} ({r["pct"]}%) | {r["lifts"]}')
+            print(f'{r["score"]:>3} | {r["name"]}{" [Indy]" if r["indy"] == 1 else " [Indy, discount only]" if r["indy"] == 2 else ""} ({r["st"]}, ~{r["drive_h"]}h) | {r["snow_fc"]}" / {r["ots_fc"]}" | {r["rain"]}" | {r["thaw_days"]} | {r["fresh_after"]}" | {r["depth"]}" | {r["last72"]}" | {r["runs"]} ({r["pct"]}%) | {r["lifts"]}')
     print("\n== DAY BY DAY, top 20 open (date: snow in / rain in, high/low F; * = rain or thaw day) ==")
     for r in [r for r in rows if r["open"]][:20]:
         print(f'{r["name"]}: ' + "; ".join(f'{d["date"][5:]}{"*" if d["date"] in r["wreck_days"] else ""}: {d["snow"]}/{d["rain"]}, {d["hi"]}/{d["lo"]}' for d in r["days"]))
