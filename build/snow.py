@@ -33,6 +33,22 @@ def ots_state(region):
         if "snow" in o and "forecast" in o: out[o["slug"]] = o
     return out
 
+# Indy Pass resorts in these five states, as listed on OnTheSnow's Indy Pass page. Used when that page cannot be read.
+INDY_FALLBACK = """big-squaw-mountain-ski-resort black-mountain-of-maine camden-snow-bowl lost-valley mt-abram-ski-resort saddleback-inc
+berkshire-east bousquet-ski-area black-mountain cannon-mountain dartmouth-skiway king-pine pats-peak ragged-mountain-resort tenney-mountain
+waterville-valley whaleback-mountain belleayre buffalo-ski-club-ski-area catamount-ski-ride-area dry-hill-ski-area gore-mountain greek-peak
+hunt-hollow-ski-club maple-ski-ridge peekn-peak snow-ridge swain titus-mountain west-mountain whiteface-mountain-resort bolton-valley
+burke-mountain jay-peak magic-mountain smugglers-notch-resort suicide-six""".split()
+INDY_DISCOUNT = {"whiteface-mountain-resort", "gore-mountain", "belleayre"}   # partner mountains: discounted tickets, not free days
+
+def indy_slugs():
+    s, found, dec = next_payload(curl("https://www.onthesnow.com/indy-pass/skireport")), set(), json.JSONDecoder()
+    for m in re.finditer(r'\{"uuid":"\d+","title":', s):
+        try: o, _ = dec.raw_decode(s[m.start():])
+        except Exception: continue
+        if isinstance(o.get("region"), str) and o["region"] in STATES and re.fullmatch(r"[a-z0-9-]+", o.get("slug") or ""): found.add(o["slug"])
+    return found if len(found) >= 15 else set(INDY_FALLBACK)
+
 def geo_lookup(region, slug):
     s = next_payload(curl(f"https://www.onthesnow.com/{region}/{slug}/skireport"))
     try:
@@ -74,7 +90,7 @@ def forecast(lat, lon, alt):
         day["hi"], day["lo"], day["hrs"] = max(day["hi"], f(hi)), min(day["lo"], f(lo)), day["hrs"] + hrs
     return [dict(date=k, **v) for k, v in sorted(days.items()) if v["hrs"] >= 12]
 
-def analyse(slug, o, st):
+def analyse(slug, o, st, indy=0):
     g = geo_lookup(o["region"], slug) or GEO.get(slug)
     if not g: return None
     GEO[slug] = g
@@ -117,28 +133,30 @@ def analyse(slug, o, st):
                 lifts=f'{lifts.get("open") or 0}/{lifts.get("total") or "?"}', updated=(o.get("updatedAt") or "")[:10],
                 days=[dict(date=str(d["date"]), snow=round(d["snow"], 1), rain=round(d["rain"], 2), hi=round(d["hi"]), lo=round(d["lo"]), wind=round(d["wind"])) for d in days],
                 lat=float(lat), lon=float(lon), base_in=round(depths[0]) if depths else None, top_in=round(depths[-1]) if depths else None,
-                past=past, rep0=rep0, fc7=round(sum(d["snow"] for d in days[:7]), 1), ots7=round(ots7, 1))
+                indy=indy, small=(runs.get("total") or 0) < MIN_RUNS, past=past, rep0=rep0, fc7=round(sum(d["snow"] for d in days[:7]), 1), ots7=round(ots7, 1))
 
 def main():
     out = sys.argv[1] if len(sys.argv) > 1 else "."
     try: GEO.update(json.load(open(f"{out}/geo.json")))
     except Exception: pass
-    jobs, skipped = [], []
+    jobs, skipped, indy = [], [], indy_slugs()
     for region, st in STATES.items():
         res = ots_state(region)
         if not res: skipped.append(f"{st}: state page failed")
         for slug, o in res.items():
-            if (o["runs"].get("total") or 0) >= MIN_RUNS: jobs.append((slug, o, st))
+            tag = 2 if slug in INDY_DISCOUNT and slug in indy else 1 if slug in indy else 0
+            if (o["runs"].get("total") or 0) >= MIN_RUNS or tag: jobs.append((slug, o, st, tag))   # small hills only if they take the Indy Pass
     with ThreadPoolExecutor(4) as ex: rows = list(ex.map(lambda j: analyse(*j), jobs))
     skipped += [j[1]["title_short"] for j, r in zip(jobs, rows) if not r]
     rows = sorted([r for r in rows if r], key=lambda r: -r["score"])
     json.dump(rows, open(f"{out}/snow.json", "w"), indent=1); json.dump(GEO, open(f"{out}/geo.json", "w"))
     # compact copy for the report web page (only the fields the page shows)
     page = {"updated": max(r["updated"] for r in rows), "days": [d["date"] for d in rows[0]["days"][:7]], "resorts": [
-        {"n": r["name"], "st": r["st"], "o": int(r["open"]), "s": r["score"], "dr": r["drive_h"], "fc": r["fc7"], "ots": r["ots7"], "p": r["past"], "p0": r["rep0"],
+        {"n": r["name"], "st": r["st"], "o": int(r["open"]), "s": r["score"], "dr": r["drive_h"], "fc": r["fc7"], "ots": r["ots7"], "p": r["past"], "p0": r["rep0"], "i": r["indy"], "sm": int(r["small"]),
          "b": r["base_in"], "t": r["top_in"], "pct": r["pct"], "lat": round(r["lat"], 3), "lon": round(r["lon"], 3), "u": r["path"],
          "d": [[d["snow"], d["rain"], d["hi"], d["lo"], d["wind"]] for d in r["days"][:7]]} for r in rows]}
     json.dump(page, open(f"{out}/data.json", "w"), separators=(",", ":"))
+    rows = [r for r in rows if not r["small"]]            # the printed ranking keeps to ski areas with 20+ trails
     span = rows[0]["days"]; print(f"Forecast window: {span[0]['date']} to {span[-1]['date']} ({len(span)} days). Temps/snow at mid-mountain. Inches, deg F.")
     print("Score | Resort (state, ~drive hrs) | snow fcst (met.no / OnTheSnow 8d) | rain | thaw days | fresh snow after last thaw/rain | depth | last 72h | runs open | lifts")
     for group, title in ((True, "OPEN"), (False, "NOT OPEN / LIMITED (not ranked)")):

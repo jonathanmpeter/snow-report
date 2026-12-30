@@ -11,15 +11,18 @@
 /* Layout idea: one narrow column, read top to bottom: map, top 10, regions (drop-downs), A to Z. Every row shares one grid so columns line up. */
 :root{
   --bg:#f5f6f8; --panel:#ffffff; --ink:#16202b; --muted:#566170; --line:#dce1e7;
+  --indy:#cf2a2a;
   --snow:#1f6fd0; --on-snow:#ffffff; --ground:#6b7480; --shade:#eef1f5; --land:#e3e7ec; --land2:#eef0f3;
   --display:"Barlow Semi Condensed","Arial Narrow",system-ui,sans-serif;
   --body:"Barlow",system-ui,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --bg:#0f141a; --panel:#171d25; --ink:#e8edf2; --muted:#9ca7b3; --line:#2b333d;
+  --indy:#ff7d7d;
   --snow:#74b3ff; --on-snow:#0b1420; --ground:#9ca7b3; --shade:#1f2731; --land:#252d38; --land2:#1b222b; color-scheme:dark}}
 :root[data-theme="dark"]{
   --bg:#0f141a; --panel:#171d25; --ink:#e8edf2; --muted:#9ca7b3; --line:#2b333d;
+  --indy:#ff7d7d;
   --snow:#74b3ff; --on-snow:#0b1420; --ground:#9ca7b3; --shade:#1f2731; --land:#252d38; --land2:#1b222b; color-scheme:dark}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
@@ -39,7 +42,14 @@ svg{display:block;max-width:100%}
 
 /* one grid for every row: rank | name | past 7 days | past 3 days | next 7 days | on the ground | day strip */
 .row{display:grid;grid-template-columns:26px minmax(0,1fr) 60px 60px 80px 90px 280px;column-gap:11px;row-gap:5px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}
-.row.head{border-top:0;padding:0 0 6px;align-items:end;font-size:12px;font-weight:500;color:var(--muted)}
+.row.head{border-top:0;padding:6px 0 6px;align-items:end;font-size:12px;font-weight:500;color:var(--muted);position:sticky;top:0;z-index:4;background:var(--panel);box-shadow:0 1px 0 var(--line)}
+.flk{display:inline-block;vertical-align:-2px;color:var(--indy)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.seg button[aria-pressed="true"] .flk{color:inherit}
+.ind{margin-left:5px;white-space:nowrap}
+.passtag{display:inline-flex;align-items:center;gap:4px;font-family:var(--body);font-size:12.5px;font-weight:600;color:var(--ink);border:1.5px solid var(--indy);border-radius:999px;padding:1px 8px 1px 6px;margin-left:8px;vertical-align:3px;white-space:nowrap}
+.passtag[hidden]{display:none}
+#pass[hidden]{display:none}
 .hs{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left;text-decoration:underline dotted;text-underline-offset:3px}
 .hs[aria-pressed="true"]{color:var(--ink);font-weight:600;text-decoration:underline;text-decoration-thickness:1.5px}
 .seg.sortbar{display:none;margin:0 0 6px}
@@ -151,28 +161,29 @@ a{color:inherit}
   </header>
 
   <section class="card" id="map-card">
-    <div class="cardhead"><h2>Where the snow is</h2><p id="map-sub"></p></div>
+    <div class="cardhead"><h2>Where the snow is<span class="passtag" hidden></span></h2><div class="seg" id="pass" role="group" aria-label="Which resorts to show" hidden><span>Show</span><button type="button" data-pass="all" aria-pressed="true">All resorts</button><button type="button" data-pass="indy" aria-pressed="false"><span class="flk-slot"></span> Indy Pass</button></div></div>
+    <p class="meta" id="map-sub" style="margin:0 0 6px"></p>
     <div class="mapwrap" id="map"></div>
     <div class="legend" id="map-legend"></div>
   </section>
 
   <section class="card" id="top10-card">
-    <div class="cardhead"><h2>Top 10 right now</h2><p>Tap a column heading to sort · tap a name for that resort's snow report</p></div>
+    <div class="cardhead"><h2>Top 10 right now<span class="passtag" hidden></span></h2><p>Tap a column heading to sort · tap a name for that resort's snow report</p></div>
     <div id="top10"></div>
   </section>
 
   <section class="card" id="regions-card">
-    <div class="cardhead"><h2>By region</h2><button class="tog" id="tog" type="button" aria-pressed="false">Open all regions</button></div>
+    <div class="cardhead"><h2>By region<span class="passtag" hidden></span></h2><button class="tog" id="tog" type="button" aria-pressed="false">Open all regions</button></div>
     <p class="meta" style="margin:0 0 8px">Best conditions first. Tap a region to see its resorts. Tap a column heading to sort.</p>
     <div id="regions"></div>
   </section>
 
   <section class="card" id="az-card">
-    <details class="az" id="az"><summary class="plain"><span class="chev"></span><span>All resorts, A to Z <small id="az-n"></small></span></summary><div id="az-rows"></div></details>
+    <details class="az" id="az"><summary class="plain"><span class="chev"></span><span><span id="az-t">All resorts, A to Z</span> <small id="az-n"></small><span class="passtag" hidden></span></span></summary><div id="az-rows"></div></details>
   </section>
 
   <section class="card" id="table-card">
-    <details class="az" id="tbl"><summary class="plain"><span class="chev"></span><span>All the numbers, as a table <small id="tbl-n"></small></span></summary>
+    <details class="az" id="tbl"><summary class="plain"><span class="chev"></span><span>All the numbers, as a table <small id="tbl-n"></small><span class="passtag" hidden></span></span></summary>
       <div class="tblbar">
         <div class="seg" id="meas" role="group" aria-label="What the day columns show"><span>Day columns show</span></div>
         <button class="tog" id="copy" type="button">Copy as CSV</button>
@@ -189,6 +200,7 @@ a{color:inherit}
       <p><b>Day columns:</b> the dark upright line splits what already fell (left) from the forecast (right). The small downward triangle marks today. Each gray bar sits on the date of the resort's report; a gray block under today's bar is this morning's report. Resorts post at different times, so some have no report for today yet.</p>
       <p><b>Warnings appear only when there is something to warn about.</b> Rain means a tenth of an inch or more of rain that day. Windy means the forecast model shows 20 mph or more; summits and ridges usually run higher, so treat it as a hint of possible lift holds.</p>
       <p><b>Ranking</b> favors snow arriving in the next few days, a deeper base and more open trails, and marks down rain and thaws. Drive times are rough estimates. Resorts with fewer than 20 trails are left out.</p>
+      <p><b>Indy Pass:</b> the snowflake marks resorts on OnTheSnow's Indy Pass list. Choose "Indy Pass" above the map to show only those everywhere on the page, re-ranked among themselves; small Indy hills with fewer than 20 trails are added in that view. "Discount only" marks partner mountains that give discounted tickets rather than free days. Check the Indy Pass site for blackout dates before you go.</p>
       <p><b>Tap a resort's name</b> to open its own snow report on OnTheSnow (trail and lift status, recent snowfall, webcams).</p>
       <p><b>The table</b> at the bottom holds every number on this page. "Model" snow is worked out from the MET Norway forecast; "OnTheSnow" snow is that site's own 8-day forecast. Copy as CSV gives text you can paste into a spreadsheet.</p>
       <p>Resort reports: OnTheSnow. Weather forecast: MET Norway (about nine days ahead; the later days are less certain).</p>
@@ -221,6 +233,14 @@ var GLYPH={
   wind:'<path d="M1.2 5.6H10a2.1 2.1 0 1 0-2.1-2.1M1.2 8.6H13.6M1.2 11.6H9a2.1 2.1 0 1 1-2.1 2.1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>'};
 function glyph(k,s){return '<svg width="'+s+'" height="'+s+'" viewBox="0 0 16 16" aria-hidden="true">'+GLYPH[k]+'</svg>';}
 var HZ=[['rain','Rain'],['wind','Windy']];
+/* Indy Pass marker: a plain six-armed snowflake drawn here (not the pass's own artwork). Always paired with the words "Indy Pass". */
+function flake(s){var arm='<path d="M8 1.6v12.8M5.9 3.2L8 5.1l2.1-1.9M5.9 12.8L8 10.9l2.1 1.9"';
+  return '<svg class="flk" width="'+s+'" height="'+s+'" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">'+arm+'/>'+arm+' transform="rotate(60 8 8)"/>'+arm+' transform="rotate(120 8 8)"/></svg>';}
+var RAW=null, PASS='all';   // PASS: 'all' = every resort with 20+ trails; 'indy' = Indy Pass resorts only (small ones included)
+try{var qp=(location.search.match(/[?&]pass=(all|indy)\b/)||[])[1];PASS=qp||localStorage.getItem('snow-pass')||'all';}catch(e){}
+function hasIndy(){return !!RAW&&RAW.resorts.some(function(r){return r.i;});}
+function current(){var indy=PASS==='indy'&&hasIndy();
+  return {updated:RAW.updated,days:RAW.days,resorts:RAW.resorts.filter(function(r){return indy?r.i:!r.sm;})};}
 
 function regionOf(r){
   var st=r.st, lat=r.lat, lon=r.lon;
@@ -257,7 +277,7 @@ function shape(data){
     var tot=function(a){var k=a.filter(function(v){return v!=null;});return k.length?k.reduce(function(x,y){return x+y;},0):null;};
     var past7=tot(seq), past3=tot(seq.slice(-3));
     var lo=Math.min(r.fc,r.ots), hi=Math.max(r.fc,r.ots), split=hi-lo>3&&hi>lo*1.4, snow=(r.fc+r.ots)/2;
-    var o={name:r.n,st:r.st,url:/^[a-z0-9-]+\/[a-z0-9-]+$/.test(r.u||'')?'https://www.onthesnow.com/'+r.u+'/skireport':'',open:!!r.o,score:r.s,fc:r.fc,ots:r.ots,drive:r.dr,past7:past7,past3:past3,rep:p0,snow:snow,snowLabel:split?inches(lo,hi):Math.round(snow)+'"',base:r.b,top:r.t,pct:r.pct,lat:r.lat,lon:r.lon,d:d,region:regionOf(r)};
+    var o={name:r.n,st:r.st,url:/^[a-z0-9-]+\/[a-z0-9-]+$/.test(r.u||'')?'https://www.onthesnow.com/'+r.u+'/skireport':'',open:!!r.o,score:r.s,fc:r.fc,ots:r.ots,drive:r.dr,past7:past7,past3:past3,rep:p0,indy:r.i||0,snow:snow,snowLabel:split?inches(lo,hi):Math.round(snow)+'"',base:r.b,top:r.t,pct:r.pct,lat:r.lat,lon:r.lon,d:d,region:regionOf(r)};
     o.warn=HZ.map(function(h){var fl=d.map(function(x){return x.f[h[0]];});return fl.some(Boolean)?{k:h[0],label:h[1],when:runs(fl)}:null;}).filter(Boolean);
     return o;
   });
@@ -326,8 +346,9 @@ function groundCell(it){
 }
 function chips(w){return w&&w.length?'<div class="warn">'+w.map(function(x){return '<span class="chip">'+glyph(x.k,13)+esc(x.label+(x.when?': '+x.when:''))+'</span>';}).join('')+'</div>':'';}
 function resortRow(r,showRegion){
-  var sub=(showRegion==='st'?[r.st]:[]).concat([r.open?r.pct+'% open':'closed']);
-  return '<div class="row'+(r.open?'':' closed')+'"><div class="rk">'+(r.open?r.rank:'–')+'</div><div class="who"><div class="nm">'+(r.url?'<a class="rl" href="'+r.url+'" target="_blank" rel="noopener">'+esc(r.name)+'<svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2H10v5.5M10 2L2.5 9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></a>':esc(r.name))+'</div><div class="sb">'+esc(sub.join(' · '))+'</div></div>'
+  var sub=(showRegion==='st'?[r.st]:[]).concat([r.open?r.pct+'% open':'closed']).concat(r.indy===2?['Indy: discount only']:[]);
+  var ind=r.indy?'<span class="ind" title="Indy Pass'+(r.indy===2?' partner: discounted tickets':'')+'">'+flake(13)+'<span class="sr">Indy Pass</span></span>':'';
+  return '<div class="row'+(r.open?'':' closed')+'"><div class="rk">'+(r.open?r.rank:'–')+'</div><div class="who"><div class="nm">'+(r.url?'<a class="rl" href="'+r.url+'" target="_blank" rel="noopener">'+esc(r.name)+'<svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2H10v5.5M10 2L2.5 9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></a>':esc(r.name))+ind+'</div><div class="sb">'+esc(sub.join(' · '))+'</div></div>'
     +pastCells(r)+snowCell(r)+(r.open?groundCell(r):groundCell({top:null}))+strip(r)+(r.open?chips(r.warn):'')+'</div>';
 }
 /* each list sorts on its own: rank (best first), name, or one of the snow columns */
@@ -387,22 +408,28 @@ function drawMap(){
 }
 
 function render(){
-  var top=S.open[0], n=S.nf;
+  var top=S.open[0], n=S.nf, indy=PASS==='indy'&&hasIndy(), what=indy?'Indy Pass resorts':'resorts';
+  $('pass').hidden=!hasIndy();
+  [].forEach.call(document.querySelectorAll('#pass button'),function(b){b.setAttribute('aria-pressed',String((b.getAttribute('data-pass')==='indy')===indy));});
+  [].forEach.call(document.querySelectorAll('.flk-slot'),function(x){x.innerHTML=flake(13);});
+  [].forEach.call(document.querySelectorAll('.passtag'),function(x){x.hidden=!indy;x.innerHTML=flake(13)+'Indy Pass only';});
+  $('az-t').textContent=indy?'All Indy Pass resorts, A to Z':'All resorts, A to Z';
   var u=new Date(S.updated+'T12:00:00Z');$('meta').textContent='Forecast for '+S.period+' · resort reports as of '+(isNaN(u)?S.updated:MON[u.getUTCMonth()]+' '+u.getUTCDate());
   if(top){
     var nr=S.open.filter(function(r){return r.warn.some(function(w){return w.k==='rain';});}).length, nw=S.open.filter(function(r){return r.warn.some(function(w){return w.k==='wind';});}).length;
     var hz=nr||nw?[nr?'Rain is flagged at '+nr:'', nw?(nr?'strong wind at ':'Strong wind is flagged at ')+nw:''].filter(Boolean).join(' and ')+' of them.':'No rain or strong wind is flagged at any of them.';
-    $('lede').textContent=top.name+' leads: about '+top.snowLabel+' of new snow in the next '+n+' days'+(top.top!=null?', with '+inches(Math.min(top.base==null?top.top:top.base,top.top),top.top)+' on the ground':'')+'. '+S.open.length+' of '+S.rs.length+' resorts are open. '+hz;
-  } else $('lede').textContent='No resorts are reporting open yet. Forecast snow is shown for when they do.';
-  $('map-sub').textContent='Number in each circle: inches of new snow expected, '+S.period;
+    $('lede').textContent=top.name+' leads: about '+top.snowLabel+' of new snow in the next '+n+' days'+(top.top!=null?', with '+inches(Math.min(top.base==null?top.top:top.base,top.top),top.top)+' on the ground':'')+'. '+S.open.length+' of '+S.rs.length+' '+what+' are open. '+hz;
+    if(indy)$('lede').textContent='Indy Pass resorts only. '+$('lede').textContent;
+  } else $('lede').textContent='No '+what+' are reporting open yet. Forecast snow is shown for when they do.';
+  $('map-sub').textContent=(indy?'Indy Pass resorts only. ':'')+'Number in each circle: inches of new snow expected, '+S.period;
   $('map-legend').innerHTML='<span><svg width="18" height="18"><circle cx="9" cy="9" r="8.5" fill="var(--snow)"/><text x="9" y="13" font-size="10" font-weight="600" fill="var(--on-snow)" text-anchor="middle">11</text></svg> Inches of new snow, by region (tap for its resorts)</span>'
     +'<span><svg width="12" height="12"><circle cx="6" cy="6" r="4.2" fill="var(--ink)"/></svg> Top 10 resort</span><span><svg width="10" height="10"><circle cx="5" cy="5" r="2.8" fill="var(--ink)"/></svg> Open</span><span><svg width="10" height="10"><circle cx="5" cy="5" r="2.8" fill="var(--panel)" stroke="var(--muted)"/></svg> Closed</span>'
     +'<span><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--muted)" stroke-width="1.3" stroke-dasharray="6 4"/></svg> Rough drive time from home</span>';
   drawMap();
   drawTop();drawRegions();drawAz();
   $('az-n').textContent='('+S.rs.length+')';
-  $('tbl-n').textContent='('+S.rs.length+' resorts)';
-  $('meas').insertAdjacentHTML('beforeend',MEAS.map(function(m){return '<button type="button" data-m="'+m[0]+'" aria-pressed="'+(m[0]===TS.m)+'">'+m[1]+'</button>';}).join(''));
+  $('tbl-n').textContent='('+S.rs.length+' '+what+')';
+  if(!$('meas').querySelector('button'))$('meas').insertAdjacentHTML('beforeend',MEAS.map(function(m){return '<button type="button" data-m="'+m[0]+'" aria-pressed="'+(m[0]===TS.m)+'">'+m[1]+'</button>';}).join(''));
   drawTable();
 }
 
@@ -417,6 +444,7 @@ function tcols(){
     {k:'st',h:'State',l:1,get:function(r){return r.st;}},
     {k:'region',h:'Region',l:1,get:function(r){return SHORT[r.region]||r.region;}},
     {k:'open',h:'Status',l:1,get:function(r){return r.open?'Open':'Closed';}},
+    {k:'indy',h:'Indy Pass',l:1,get:function(r){return r.indy===2?'Discount':r.indy?'Yes':'';}},
     {k:'drive',h:'Drive (h)',d:1,get:function(r){return r.drive;}},
     {k:'past7',h:'Past 7 days (in)',d:1,get:function(r){return r.past7;}},
     {k:'past3',h:'Past 3 days (in)',d:1,get:function(r){return r.past3;}},
@@ -471,6 +499,10 @@ function wire(){
     var done=function(){btn.textContent='Copied';setTimeout(function(){btn.textContent='Copy as CSV';},1800);};
     var fallback=function(){box.value=t;box.hidden=false;box.focus();box.select();btn.textContent='Select all and copy the text below';};
     try{navigator.clipboard.writeText(t).then(done,fallback);}catch(err){fallback();}});
+  $('pass').addEventListener('click',function(e){var b=e.target.closest('button[data-pass]');if(!b)return;var v=b.getAttribute('data-pass');if(v===PASS)return;
+    PASS=v;try{localStorage.setItem('snow-pass',v);}catch(err){}
+    S=shape(current());render();sync();
+    var nb=$('pass').querySelector('button[data-pass="'+v+'"]');if(nb)nb.focus({preventScroll:true});});
   var tip=$('tip'), app=$('app'), cur=null;
   function show(el){cur=el;tip.textContent=el.getAttribute('data-tip');tip.hidden=false;
     var a=app.getBoundingClientRect(), b=el.getBoundingClientRect(), tw=tip.offsetWidth, th=tip.offsetHeight;
@@ -513,7 +545,7 @@ var VISIT_URL='https://script.google.com/macros/s/AKfycbxdEJVtAFK6OkK282L7WhHZ5O
     tz:Intl.DateTimeFormat().resolvedOptions().timeZone||'',lang:navigator.language||'',device:window.innerWidth<=780?'phone':'computer',w:window.innerWidth})}).catch(function(){});
 }catch(e){}})();
 
-fetch('data.json').then(function(r){if(!r.ok)throw new Error(r.status);return r.json();}).then(function(data){S=shape(data);render();wire();})
+fetch('data.json').then(function(r){if(!r.ok)throw new Error(r.status);return r.json();}).then(function(data){RAW=data;S=shape(current());render();wire();})
   .catch(function(){$('lede').textContent='The latest numbers could not be loaded. Reload the page to try again.';});
 })();
 </script>
