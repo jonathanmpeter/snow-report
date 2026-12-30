@@ -21,12 +21,6 @@ const gp = geoPath(proj).digits(1);
 let s = context.map(f => `<path d="${gp(f)}" fill="var(--land2)"/>`).join('');
 s += main.map(f => `<path d="${gp(f)}" fill="var(${['09', '44'].includes(f.id) ? '--land2' : '--land'})"/>`).join('');
 s += `<path d="${gp(mesh(us, us.objects.states, (a, b) => a !== b && (ids[a.id] || ids[b.id] || ctx.includes(a.id) || ctx.includes(b.id))))}" fill="none" stroke="var(--panel)" stroke-width="1.5"/>`;
-for (const h of [3, 5]) {
-  const deg = h * 58 / 1.3 / 69.0;
-  s += `<path d="${gp(geoCircle().center(HOME).radius(deg)())}" fill="none" stroke="var(--muted)" stroke-width="1.2" stroke-dasharray="6 4"/>`;
-  const bb = 262 * Math.PI / 180, [lx, ly] = proj([HOME[0] + deg * Math.sin(bb) / Math.cos(HOME[1] * Math.PI / 180), HOME[1] + deg * Math.cos(bb)]);
-  s += `<text x="${lx.toFixed(1)}" y="${(ly + 4).toFixed(1)}" font-size="11.5" fill="var(--muted)" text-anchor="middle" paint-order="stroke" stroke="var(--land2)" stroke-width="6">about ${h} h drive</text>`;
-}
 // closed-form projection for the page, checked against d3
 const rad = Math.PI / 180, p0 = 42 * rad, p1 = 45 * rad, n = (Math.sin(p0) + Math.sin(p1)) / 2, c = 1 + Math.sin(p0) * (2 * n - Math.sin(p0)), r0 = Math.sqrt(c) / n, k = proj.scale();
 const raw = (lon, lat) => { const l = (lon + 73.5) * rad * n, r = Math.sqrt(c - 2 * n * Math.sin(lat * rad)) / n; return [k * r * Math.sin(l), -k * (r0 - r * Math.cos(l))]; };

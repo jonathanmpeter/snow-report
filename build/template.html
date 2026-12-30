@@ -236,8 +236,8 @@ var HZ=[['rain','Rain'],['wind','Windy']];
 /* Indy Pass marker: a plain six-armed snowflake drawn here (not the pass's own artwork). Always paired with the words "Indy Pass". */
 function flake(s){var arm='<path d="M8 1.6v12.8M5.9 3.2L8 5.1l2.1-1.9M5.9 12.8L8 10.9l2.1 1.9"';
   return '<svg class="flk" width="'+s+'" height="'+s+'" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">'+arm+'/>'+arm+' transform="rotate(60 8 8)"/>'+arm+' transform="rotate(120 8 8)"/></svg>';}
-var RAW=null, PASS='all';   // PASS: 'all' = every resort with 20+ trails; 'indy' = Indy Pass resorts only (small ones included)
-try{var qp=(location.search.match(/[?&]pass=(all|indy)\b/)||[])[1];PASS=qp||localStorage.getItem('snow-pass')||'all';}catch(e){}
+var RAW=null, PASS='indy';   // PASS: 'all' = every resort with 20+ trails; 'indy' = Indy Pass resorts only (small ones included)
+try{var qp=(location.search.match(/[?&]pass=(all|indy)\b/)||[])[1];PASS=qp||localStorage.getItem('snow-view')||'indy';}catch(e){}
 function hasIndy(){return !!RAW&&RAW.resorts.some(function(r){return r.i;});}
 function current(){var indy=PASS==='indy'&&hasIndy();
   return {updated:RAW.updated,days:RAW.days,resorts:RAW.resorts.filter(function(r){return indy?r.i:!r.sm;})};}
@@ -345,10 +345,10 @@ function groundCell(it){
   return '<div class="cell"><span class="v">'+inches(Math.min(b,it.top),Math.max(b,it.top))+'</span><span class="cap">on ground</span><div class="track g"><i style="left:'+Math.min(l,94).toFixed(1)+'%;width:'+w.toFixed(1)+'%"></i></div></div>';
 }
 function chips(w){return w&&w.length?'<div class="warn">'+w.map(function(x){return '<span class="chip">'+glyph(x.k,13)+esc(x.label+(x.when?': '+x.when:''))+'</span>';}).join('')+'</div>':'';}
-function resortRow(r,showRegion){
+function resortRow(r,showRegion,pos){   // pos: place in the Top 10 list (1 to 10); other lists show no number
   var sub=(showRegion==='st'?[r.st]:[]).concat([r.open?r.pct+'% open':'closed']).concat(r.indy===2?['Indy: discount only']:[]);
   var ind=r.indy?'<span class="ind" title="Indy Pass'+(r.indy===2?' partner: discounted tickets':'')+'">'+flake(13)+'<span class="sr">Indy Pass</span></span>':'';
-  return '<div class="row'+(r.open?'':' closed')+'"><div class="rk">'+(r.open?r.rank:'–')+'</div><div class="who"><div class="nm">'+(r.url?'<a class="rl" href="'+r.url+'" target="_blank" rel="noopener">'+esc(r.name)+'<svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2H10v5.5M10 2L2.5 9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></a>':esc(r.name))+ind+'</div><div class="sb">'+esc(sub.join(' · '))+'</div></div>'
+  return '<div class="row'+(r.open?'':' closed')+'"><div class="rk">'+(pos||'')+'</div><div class="who"><div class="nm">'+(r.url?'<a class="rl" href="'+r.url+'" target="_blank" rel="noopener">'+esc(r.name)+'<svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2H10v5.5M10 2L2.5 9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></a>':esc(r.name))+ind+'</div><div class="sb">'+esc(sub.join(' · '))+'</div></div>'
     +pastCells(r)+snowCell(r)+(r.open?groundCell(r):groundCell({top:null}))+strip(r)+(r.open?chips(r.warn):'')+'</div>';
 }
 /* One sort for the whole page: tapping a column heading in any list re-sorts all of them (rank = best first, name, or a snow column).
@@ -369,11 +369,11 @@ function hb(list,k,label){var st=LS[list], on=st.k===k;
 function headRow(first,list){
   var bar='<div class="seg sortbar" role="group" aria-label="Sort this list"><span>Sort</span>'+[['rank','Best'],['name','Name'],['past7','Past 7'],['past3','Past 3'],['snow','Next '+S.nf],['ground','On ground']].map(function(c){
     var st=LS[list], on=st.k===c[0];return '<button type="button" data-list="'+list+'" data-k="'+c[0]+'" aria-pressed="'+on+'">'+c[1]+(on?(st.dir>0?' ▲':' ▼'):'')+'</button>';}).join('')+'</div>';
-  return bar+'<div class="row head"><div style="text-align:right">'+hb(list,'rank','#')+'</div><div>'+hb(list,'name',first)+'</div><div>'+hb(list,'past7','Past 7 days')+'</div><div>'+hb(list,'past3','Past 3 days')+'</div><div>'+hb(list,'snow','Next '+S.nf+' days')+'</div><div>'+hb(list,'ground','On the ground')+'</div>'+strip(null,true)+'</div>';}
+  return bar+'<div class="row head"><div></div><div>'+hb(list,'name',first)+'<span style="margin:0 7px">·</span>'+hb(list,'rank','Best first')+'</div><div>'+hb(list,'past7','Past 7 days')+'</div><div>'+hb(list,'past3','Past 3 days')+'</div><div>'+hb(list,'snow','Next '+S.nf+' days')+'</div><div>'+hb(list,'ground','On the ground')+'</div>'+strip(null,true)+'</div>';}
 function drawTop(){var st=LS.top, own=!SORTLBL[st.k];   // by rank or name: the ten best, in that order; by a snow column: the ten highest (or lowest) of every open resort
   var list=own?sorted(S.open.slice(0,10),st):sorted(S.open,st).slice(0,10);
   $('top10-h').textContent=own?'Top 10 right now':(st.dir<0?'Top 10 by ':'Lowest 10 by ')+SORTLBL[st.k];
-  $('top10').innerHTML=headRow('Resort','top')+list.map(function(r){return resortRow(r,true);}).join('');}
+  $('top10').innerHTML=headRow('Resort','top')+list.map(function(r,i){return resortRow(r,true,i+1);}).join('');}
 function drawRegions(){
   var was={};[].forEach.call(document.querySelectorAll('details.region'),function(d){was[d.id]=d.open;});
   $('regions').innerHTML=headRow('Region','reg')+sorted(S.regions,LS.reg).map(regionBlock).join('');
@@ -429,8 +429,7 @@ function render(){
   } else $('lede').textContent='No '+what+' are reporting open yet. Forecast snow is shown for when they do.';
   $('map-sub').textContent=(indy?'Indy Pass resorts only. ':'')+'Number in each circle: inches of new snow expected, '+S.period;
   $('map-legend').innerHTML='<span><svg width="18" height="18"><circle cx="9" cy="9" r="8.5" fill="var(--snow)"/><text x="9" y="13" font-size="10" font-weight="600" fill="var(--on-snow)" text-anchor="middle">11</text></svg> Inches of new snow, by region (tap for its resorts)</span>'
-    +'<span><svg width="12" height="12"><circle cx="6" cy="6" r="4.2" fill="var(--ink)"/></svg> Top 10 resort</span><span><svg width="10" height="10"><circle cx="5" cy="5" r="2.8" fill="var(--ink)"/></svg> Open</span><span><svg width="10" height="10"><circle cx="5" cy="5" r="2.8" fill="var(--panel)" stroke="var(--muted)"/></svg> Closed</span>'
-    +'<span><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--muted)" stroke-width="1.3" stroke-dasharray="6 4"/></svg> Rough drive time from home</span>';
+    +'<span><svg width="12" height="12"><circle cx="6" cy="6" r="4.2" fill="var(--ink)"/></svg> Top 10 resort</span><span><svg width="10" height="10"><circle cx="5" cy="5" r="2.8" fill="var(--ink)"/></svg> Open</span><span><svg width="10" height="10"><circle cx="5" cy="5" r="2.8" fill="var(--panel)" stroke="var(--muted)"/></svg> Closed</span>';
   drawMap();
   drawTop();drawRegions();drawAz();
   $('az-n').textContent='('+S.rs.length+')';
@@ -506,7 +505,7 @@ function wire(){
     var fallback=function(){box.value=t;box.hidden=false;box.focus();box.select();btn.textContent='Select all and copy the text below';};
     try{navigator.clipboard.writeText(t).then(done,fallback);}catch(err){fallback();}});
   $('pass').addEventListener('click',function(e){var b=e.target.closest('button[data-pass]');if(!b)return;var v=b.getAttribute('data-pass');if(v===PASS)return;
-    PASS=v;try{localStorage.setItem('snow-pass',v);}catch(err){}
+    PASS=v;try{localStorage.setItem('snow-view',v);}catch(err){}
     S=shape(current());render();sync();
     var nb=$('pass').querySelector('button[data-pass="'+v+'"]');if(nb)nb.focus({preventScroll:true});});
   var tip=$('tip'), app=$('app'), cur=null;
