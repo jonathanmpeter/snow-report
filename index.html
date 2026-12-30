@@ -62,7 +62,8 @@ svg{display:block;max-width:100%}
 .plot{height:50px;width:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;border-bottom:1px solid var(--muted)}
 .plot b{font-size:11.5px;font-weight:600;line-height:1;margin-bottom:2px}
 .plot i{display:block;width:13px;background:var(--snow);border-radius:3px 3px 0 0}
-.day.past .plot i{background:var(--ground)}
+.day.past .plot i,.plot i.rep{background:var(--ground)}
+.plot i+i.rep{border-radius:0}
 .day.fst{border-left:2px solid var(--ink);border-radius:0}
 .day.today::before{content:"";position:absolute;top:0;left:50%;margin-left:-5px;border:5px solid transparent;border-top:7px solid var(--ink);border-bottom:0}
 .day.today .dl b{display:inline-block;background:var(--ink);color:var(--panel);border-radius:3px;padding:0 3px;line-height:1.25}
@@ -184,8 +185,8 @@ a{color:inherit}
 
   <section class="card notes">
     <details class="az"><summary class="plain" style="font-size:14px"><span class="chev"></span><span>How to read this, and where the numbers come from</span></summary>
-      <p><b>Past 7 days</b> and <b>Past 3 days</b> are the snow each resort reported in its last seven and last three daily reports. <b>Next 7 days</b> is the forecast total at mid-mountain; a range means the two forecasts disagree. <b>On the ground</b> is the depth each resort reports, base to summit. All in inches.</p>
-      <p><b>Day columns:</b> the dark upright line splits what already fell (left) from the forecast (right). The small downward triangle marks today.</p>
+      <p><b>Past 7 days</b> and <b>Past 3 days</b> add up each resort's last seven and last three daily snow reports, including this morning's once the resort has posted it. <b>Next 7 days</b> is the forecast total at mid-mountain; a range means the two forecasts disagree. <b>On the ground</b> is the depth each resort reports, base to summit. All in inches.</p>
+      <p><b>Day columns:</b> the dark upright line splits what already fell (left) from the forecast (right). The small downward triangle marks today. Each gray bar sits on the date of the resort's report; a gray block under today's bar is this morning's report. Resorts post at different times, so some have no report for today yet.</p>
       <p><b>Warnings appear only when there is something to warn about.</b> Rain means a tenth of an inch or more of rain that day. Windy means the forecast model shows 20 mph or more; summits and ridges usually run higher, so treat it as a hint of possible lift holds.</p>
       <p><b>Ranking</b> favors snow arriving in the next few days, a deeper base and more open trails, and marks down rain and thaws. Drive times are rough estimates. Resorts with fewer than 20 trails are left out.</p>
       <p><b>Tap a resort's name</b> to open its own snow report on OnTheSnow (trail and lift status, recent snowfall, webcams).</p>
@@ -250,10 +251,13 @@ function shape(data){
   var rs=data.resorts.map(function(r){
     var pp=(r.p&&r.p.length===NP)?r.p:[null,null,null,null,null,null,null];
     var d=pp.map(function(v){return {snow:v==null?0:v,nodata:v==null,past:true,f:{}};}).concat(r.d.map(function(x){return {snow:x[0],rain:x[1],hi:x[2],lo:x[3],wind:x[4],f:{rain:x[1]>=RAIN_IN,wind:x[4]>=WIND_MPH}};}));
-    var past7=pp.some(function(v){return v==null;})?null:pp.reduce(function(a,c){return a+c;},0);
-    var past3=pp.slice(-3).some(function(v){return v==null;})?null:pp.slice(-3).reduce(function(a,c){return a+c;},0);
+    var p0=r.p0==null?null:r.p0;                       // this morning's report, if the resort has posted it
+    if(p0!=null&&d[NP])d[NP].rep=p0;
+    var seq=p0==null?pp:pp.slice(1).concat([p0]);      // the resort's latest seven report days
+    var tot=function(a){var k=a.filter(function(v){return v!=null;});return k.length?k.reduce(function(x,y){return x+y;},0):null;};
+    var past7=tot(seq), past3=tot(seq.slice(-3));
     var lo=Math.min(r.fc,r.ots), hi=Math.max(r.fc,r.ots), split=hi-lo>3&&hi>lo*1.4, snow=(r.fc+r.ots)/2;
-    var o={name:r.n,st:r.st,url:/^[a-z0-9-]+\/[a-z0-9-]+$/.test(r.u||'')?'https://www.onthesnow.com/'+r.u+'/skireport':'',open:!!r.o,score:r.s,fc:r.fc,ots:r.ots,drive:r.dr,past7:past7,past3:past3,snow:snow,snowLabel:split?inches(lo,hi):Math.round(snow)+'"',base:r.b,top:r.t,pct:r.pct,lat:r.lat,lon:r.lon,d:d,region:regionOf(r)};
+    var o={name:r.n,st:r.st,url:/^[a-z0-9-]+\/[a-z0-9-]+$/.test(r.u||'')?'https://www.onthesnow.com/'+r.u+'/skireport':'',open:!!r.o,score:r.s,fc:r.fc,ots:r.ots,drive:r.dr,past7:past7,past3:past3,rep:p0,snow:snow,snowLabel:split?inches(lo,hi):Math.round(snow)+'"',base:r.b,top:r.t,pct:r.pct,lat:r.lat,lon:r.lon,d:d,region:regionOf(r)};
     o.warn=HZ.map(function(h){var fl=d.map(function(x){return x.f[h[0]];});return fl.some(Boolean)?{k:h[0],label:h[1],when:runs(fl)}:null;}).filter(Boolean);
     return o;
   });
@@ -275,7 +279,8 @@ function shape(data){
     var bs=op.filter(function(r){return r.top!=null;});
     g.base=bs.length?Math.round(median(bs.map(function(r){return r.base==null?r.top:r.base;}))):null;g.top=bs.length?Math.round(median(bs.map(function(r){return r.top;}))):null;
     var top3=op.slice(0,3).map(function(r){return r.score;});g.rankScore=top3.reduce(function(a,c){return a+c;},0)/top3.length;
-    g.d=days.map(function(dy,i){return {snow:median(op.map(function(r){return r.d[i].snow;})),past:dy.past,region:true,f:{}};});
+    g.d=days.map(function(dy,i){var rp=op.map(function(r){return r.d[i].rep;}).filter(function(x){return x!=null;});
+      return {snow:median(op.map(function(r){return r.d[i].snow;})),rep:rp.length?median(rp):null,past:dy.past,region:true,f:{}};});
     g.warn=HZ.map(function(h){var n=op.filter(function(r){return r.warn.some(function(w){return w.k===h[0];});}).length;return n?{k:h[0],label:h[1],when:n===op.length?(op.length===1?'the 1 open resort':'all '+n+' open resorts'):n+' of '+op.length+' open resorts'}:null;}).filter(Boolean);
     return g;
   });
@@ -286,7 +291,7 @@ function shape(data){
   return {dates:dates,np:NP,nf:fd.length,days:days,rs:rs,open:open,regions:regions,updated:data.updated,
     snowMax:Math.max.apply(null,act.map(function(r){return Math.max(r.snow,r.past7||0);}).concat([1])),
     groundMax:Math.max.apply(null,act.map(function(r){return r.top||0;}).concat([1])),
-    dayMax:Math.max.apply(null,[].concat.apply([],act.map(function(r){return r.d.map(function(x){return x.snow;});})).concat([1])),
+    dayMax:Math.max.apply(null,[].concat.apply([],act.map(function(r){return r.d.map(function(x){return x.snow+(x.rep||0);});})).concat([1])),
     period:fd[0].wdl+' '+fd[0].mon+' '+fd[0].dn+' to '+fd[fd.length-1].wdl+' '+fd[fd.length-1].mon+' '+fd[fd.length-1].dn};
 }
 
@@ -298,13 +303,15 @@ function strip(it,isHead){
     var label='<span class="dl"><b>'+dy.wd+'</b>'+dy.dn+'</span>', cls='day'+(dy.we?' we':'')+(dy.past?' past':'')+(dy.fst?' fst':'')+(dy.today?' today':'');
     if(isHead){h+='<div class="'+cls+'"'+(dy.today?' style="padding-top:9px"':'')+'>'+label+'</div>';return;}
     var d=it.d[i], bar=d.snow>=0.5?Math.max(2,Math.round(28*d.snow/S.dayMax)):0;
+    var rp=d.rep==null?0:d.rep, rbar=rp>=0.5?Math.max(2,Math.round(28*rp/S.dayMax)):0, all=d.snow+rp;
     var fl=HZ.filter(function(z){return d.f[z[0]];});
     var tip=dy.wdl+' '+dy.mon+' '+dy.dn+(dy.today?' (today)':'')+'\n'+(d.snow>=0.05?d.snow.toFixed(1)+'" of snow':'No snow');
+    if(d.rep!=null) tip=dy.wdl+' '+dy.mon+' '+dy.dn+(dy.today?' (today)':'')+'\n'+rp.toFixed(1)+'" already reported'+(d.region?' (typical for the region)':' by the resort this morning')+'\n'+(d.snow>=0.05?d.snow.toFixed(1)+'" more in the forecast':'No more snow in the forecast');
     if(d.nodata) tip=dy.wdl+' '+dy.mon+' '+dy.dn+'\nNo report for this day';
     else if(d.past) tip+=d.region?' (already fell, typical for the region)':' reported by the resort';
     else if(d.hi!=null){tip+='\nHigh '+d.hi+'°F, low '+d.lo+'°F\nWind up to about '+d.wind+' mph';if(d.rain>=0.01)tip+='\nRain '+d.rain.toFixed(2)+'"';}
     else tip+=' (typical for the region)';
-    h+='<div class="'+cls+(fl.length?' flag':'')+'" data-tip="'+esc(tip)+'"><div class="plot">'+(d.snow>=2?'<b>'+Math.round(d.snow)+'</b>':'')+(bar?'<i style="height:'+bar+'px"></i>':'')+'</div>'
+    h+='<div class="'+cls+(fl.length?' flag':'')+'" data-tip="'+esc(tip)+'"><div class="plot">'+(all>=2?'<b>'+Math.round(all)+'</b>':'')+(bar?'<i style="height:'+bar+'px"></i>':'')+(rbar?'<i class="rep" style="height:'+rbar+'px"></i>':'')+'</div>'
       +(fl.length?'<div class="hz">'+fl.map(function(z){return glyph(z[0],12);}).join('')+'</div>':'')+label+'</div>';
   });
   return h+'</div>';
@@ -413,6 +420,7 @@ function tcols(){
     {k:'drive',h:'Drive (h)',d:1,get:function(r){return r.drive;}},
     {k:'past7',h:'Past 7 days (in)',d:1,get:function(r){return r.past7;}},
     {k:'past3',h:'Past 3 days (in)',d:1,get:function(r){return r.past3;}},
+    {k:'rep',h:'Reported today (in)',d:1,get:function(r){return r.rep;}},
     {k:'fc',h:'Next 7 days, model (in)',d:1,get:function(r){return r.fc;}},
     {k:'ots',h:'Next 7 days, OnTheSnow (in)',d:1,get:function(r){return r.ots;}},
     {k:'base',h:'Base depth (in)',get:function(r){return r.open?r.base:null;}},
