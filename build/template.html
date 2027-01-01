@@ -56,7 +56,18 @@ h2{font-family:var(--display);font-size:21px;line-height:1.1;margin:0;font-weigh
 .powword{left:0;top:0;font-family:var(--display);font-weight:700;font-style:italic;font-size:30px;line-height:1;letter-spacing:.03em;color:#fff;opacity:0;pointer-events:none;white-space:nowrap;transform-origin:50% 50%;animation:powpop 6.5s ease-out infinite}
 @keyframes powpop{0%{opacity:0;transform:scale(.25) rotate(-8deg)}12%{opacity:.5}30%{opacity:.34;transform:scale(1.9) rotate(-8deg)}46%,100%{opacity:0;transform:scale(2.6) rotate(-8deg)}}
 @media (prefers-reduced-motion:reduce){.row.pow::before,.row.pow::after{animation:none}.powword{animation:none}.powword:first-of-type{opacity:.22;transform:scale(1.6) rotate(-8deg)}}
-.powtag{display:block;font-weight:700;font-size:12.5px;letter-spacing:.05em;color:#fff;margin:0 0 3px}
+.powtag{display:block;font-weight:700;font-size:12.5px;letter-spacing:.05em;color:inherit;margin:0 0 3px}
+.powwhen{display:block;font-weight:600;font-size:12.5px;letter-spacing:0;margin-top:1px}
+/* pow predicted on a coming day: a dashed frame around the row, and those day columns turn snowy and blink (faster and wider for a bigger day) */
+.row.powfut{position:relative;outline:2px dashed var(--snow);outline-offset:-2px;border-top-color:transparent;border-radius:8px;margin:3px -8px;padding-left:8px;padding-right:8px}
+.row.powfut+.row{border-top-color:transparent}
+.day.powday{background:#123567;--ink:#ffffff;--muted:#d5e3f7;--snow:#8cc2ff;color:#fff;border-radius:4px;z-index:1;animation:powblink 1.5s ease-in-out infinite}
+.day.powday .plot{border-bottom-color:#d5e3f7}
+.day.powday::after{content:"\2744";position:absolute;top:2px;left:0;right:0;text-align:center;font-size:11px;line-height:1;color:#fff}
+.day.powday.pd2{animation-duration:1.1s}
+.day.powday.pd3{animation-duration:.75s;--ring:4px}
+@keyframes powblink{0%,100%{box-shadow:0 0 0 0 #8cc2ff;background:#123567}50%{box-shadow:0 0 0 var(--ring,2.5px) #8cc2ff;background:#2f68b5}}
+@media (prefers-reduced-motion:reduce){.day.powday{animation:none;box-shadow:0 0 0 2px #8cc2ff}}
 .row.pow.lv2 .powtag{font-size:13.5px}.row.pow.lv3 .powtag{font-size:15px}
 .powtag .pf{letter-spacing:2px;margin-right:6px}
 .powdemo{display:inline-block;background:var(--ink);color:var(--panel);font-weight:600;font-size:12.5px;padding:3px 9px;border-radius:4px;margin:0 0 8px}
@@ -299,7 +310,9 @@ try{var qp=(location.search.match(/[?&]pass=(all|indy)\b/)||[])[1];PASS=qp||loca
 function hasIndy(){return !!RAW&&RAW.resorts.some(function(r){return r.i;});}
 function current(){var indy=PASS==='indy'&&hasIndy();
   var list=RAW.resorts.filter(function(r){return indy?r.i:!r.sm;});
-  if(POWDEMO)list=list.map(function(r){if(!POWFAKE[r.n])return r;var c={};for(var x in r)c[x]=r[x];c.s=POWFAKE[r.n];c.o=1;c.k=null;return c;});
+  if(POWDEMO)list=list.map(function(r){var f=POWFAKE[r.n];if(!f)return r;var c={};for(var x in r)c[x]=r[x];c.s=f.s;c.o=1;c.k=null;c.pf=f.pf||null;
+    if(f.snow){var add=0;c.d=r.d.map(function(day,i){if(f.snow[i]==null)return day;add+=f.snow[i];return [f.snow[i],0,24,11,day[4]];});c.fc=c.ots=Math.round((r.fc+add)*10)/10;}
+    return c;});
   return {updated:RAW.updated,days:RAW.days,resorts:list};}
 
 function regionOf(r){
@@ -331,6 +344,7 @@ function shape(data){
   var rs=data.resorts.map(function(r){
     var pp=(r.p&&r.p.length===NP)?r.p:[null,null,null,null,null,null,null];
     var d=pp.map(function(v){return {snow:v==null?0:v,nodata:v==null,past:true,f:{}};}).concat(r.d.map(function(x){return {snow:x[0],rain:x[1],hi:x[2],lo:x[3],wind:x[4],f:{rain:x[1]>=RAIN_IN,wind:x[4]>=WIND_MPH}};}));
+    (r.pf||[]).forEach(function(x){var c=d[NP+x[0]];if(c&&x[0]>0)c.pow=x[1];});   // pf: [[days from today, predicted Ski day score], ...]
     var p0=r.p0==null?null:r.p0;                       // this morning's report, if the resort has posted it
     if(p0!=null&&d[NP]){d[NP].rep=p0;d[0].out=true;}   // once today's report is in, the report from eight days back is no longer one of the last seven
     var seq=p0==null?pp:pp.slice(1).concat([p0]);      // the resort's latest seven report days
@@ -394,7 +408,9 @@ function strip(it,isHead){
     else if(d.past) tip+=d.region?' (already fell, average for the region)':' reported by the resort';
     else if(d.hi!=null){tip+='\nHigh '+d.hi+'°F, low '+d.lo+'°F\nWind up to about '+d.wind+' mph';if(d.rain>=0.01)tip+='\nRain '+d.rain.toFixed(2)+'"';}
     else tip+=' (typical for the region)';
-    h+='<div class="'+cls+(fl.length?' flag':'')+'" data-tip="'+esc(tip)+'"><div class="plot">'+(d.nodata&&!d.out?'<b class="nr">–</b>':rbar?'<b>'+lab(rp)+'</b>':bar?'<b>'+lab(d.snow)+'</b>':'')+(bar?'<i style="height:'+bar+'px"></i>':'')+(rbar?'<i class="rep" style="height:'+rbar+'px"></i>':'')+'</div>'
+    var pd=d.pow!=null&&!d.past&&!it.all&&powShown(it)?powOf(d.pow):null;
+    if(pd)tip+='\nPow alert: '+pd[2].toLowerCase()+' predicted (score '+d.pow+')';
+    h+='<div class="'+cls+(fl.length?' flag':'')+(pd?' powday pd'+pd[1]:'')+'" data-tip="'+esc(tip)+'"><div class="plot">'+(d.nodata&&!d.out?'<b class="nr">–</b>':rbar?'<b>'+lab(rp)+'</b>':bar?'<b>'+lab(d.snow)+'</b>':'')+(bar?'<i style="height:'+bar+'px"></i>':'')+(rbar?'<i class="rep" style="height:'+rbar+'px"></i>':'')+'</div>'
       +(fl.length?'<div class="hz">'+fl.map(function(z){return glyph(z[0],12);}).join('')+'</div>':'')+label+'</div>';
   });
   return h+'</div>';
@@ -415,9 +431,11 @@ function scoreWhy(r){var k=r.k;if(!k)return 'Ski day score';   // k = [snow, sur
 function resortRow(r,showRegion,pos){   // pos: place in the Top 10 list (1 to 10); other lists show no number
   var sub=(showRegion==='st'?[esc(r.st)]:[]).concat(r.open?['<span class="sc" title="'+esc(scoreWhy(r))+'">Score '+r.score+'</span>']:[]).concat([r.open?r.pct+'% open':'closed']).concat(r.indy===2?['Indy: discount only']:[]);
   var ind=r.indy?'<span class="ind" title="Indy Pass'+(r.indy===2?' partner: discounted tickets':'')+'">'+flake(13)+'<span class="sr">Indy Pass</span></span>':'';
-  var pw=powLv(r), words=pw&&pw[1]===3?[[27,6,0],[56,44,1.3],[80,4,2.6],[8,58,3.9],[66,62,5.2]].map(function(w){return '<span class="powword" aria-hidden="true" style="left:'+w[0]+'%;top:'+w[1]+'%;animation-delay:'+w[2]+'s">POW!</span>';}).join(''):'';   // epic only: five words that swell and fade in turn
-  var tag=pw?'<span class="powtag"><span class="pf" aria-hidden="true">'+new Array(pw[1]+1).join('❄')+'</span>'+pw[2]+(POWDEMO?' (demo)':'')+'<span class="sr"> powder alert, level '+pw[1]+' of 3</span></span>':'';
-  return '<div class="row'+(r.open?'':' closed')+(pw?' pow lv'+pw[1]:'')+'">'+words+'<div class="rk">'+(pos||'')+'</div><div class="who">'+tag+'<div class="nm">'+(r.url?'<a class="rl" href="'+r.url+'" target="_blank" rel="noopener">'+esc(r.name)+'<svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2H10v5.5M10 2L2.5 9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></a>':esc(r.name))+ind+'</div><div class="sb">'+sub.join(' · ')+'</div></div>'
+  var pw=powLv(r), nx=pw?[]:powNext(r), words=pw&&pw[1]===3?[[27,6,0],[56,44,1.3],[80,4,2.6],[8,58,3.9],[66,62,5.2]].map(function(w){return '<span class="powword" aria-hidden="true" style="left:'+w[0]+'%;top:'+w[1]+'%;animation-delay:'+w[2]+'s">POW!</span>';}).join(''):'';   // epic only: five words that swell and fade in turn
+  var flakes=function(n){return '<span class="pf" aria-hidden="true">'+new Array(n+1).join('❄')+'</span>';}, demo=POWDEMO?' (demo)':'';
+  var tag=pw?'<span class="powtag">'+flakes(pw[1])+pw[2]+demo+'<span class="sr"> powder alert, level '+pw[1]+' of 3</span></span>'
+    :nx.length?'<span class="powtag">'+flakes(Math.max.apply(null,nx.map(function(x){return x.lv[1];})))+'POW ALERT'+demo+'<span class="powwhen">'+nx.map(function(x){return esc(x.day.wdl)+': '+x.lv[2].toLowerCase();}).join(' · ')+' · forecast</span></span>':'';
+  return '<div class="row'+(r.open?'':' closed')+(pw?' pow lv'+pw[1]:nx.length?' powfut':'')+'">'+words+'<div class="rk">'+(pos||'')+'</div><div class="who">'+tag+'<div class="nm">'+(r.url?'<a class="rl" href="'+r.url+'" target="_blank" rel="noopener">'+esc(r.name)+'<svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2H10v5.5M10 2L2.5 9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></a>':esc(r.name))+ind+'</div><div class="sb">'+sub.join(' · ')+'</div></div>'
     +pastCells(r)+snowCell(r)+(r.open?groundCell(r):groundCell({top:null}))+strip(r)+(r.open?chips(r.warn):'')+'</div>';
 }
 /* One sort for the whole page: tapping a column heading in any list re-sorts all of them (rank = best first, name, or a snow column).
@@ -482,11 +500,19 @@ function drawMap(){
   box.innerHTML=s+'</svg>';
 }
 
-/* Powder alert, tied to the Ski day score: 90+ pow, 95+ deep pow, 100 epic pow day. It shows only on that resort's own row.
-   POWLIVE is off until the owner has seen the design: only ?pow=demo shows it, by giving three resorts made-up scores (clearly marked). */
+/* Powder alert, tied to the Ski day score: 90+ pow, 95+ deep pow, 100 epic pow day.
+   Today's pow: the resort's whole row turns snowy. Pow predicted for a coming day: the row gets a "POW ALERT" line and those day columns blink.
+   POWLIVE is off until the owner has seen the design: only ?pow=demo shows it, by giving five resorts made-up numbers (clearly marked). */
 var POWLV=[[100,3,'EPIC POW DAY'],[95,2,'DEEP POW'],[90,1,'POW']], POWLIVE=false;
-var POWDEMO=/[?&]pow=demo\b/.test(location.search), POWFAKE={'Jay Peak':100,'Magic Mountain':96,'Killington':91};
-function powLv(r){if(!r.open||!(POWLIVE||(POWDEMO&&POWFAKE[r.name])))return null;for(var i=0;i<POWLV.length;i++)if(r.score>=POWLV[i][0])return POWLV[i];return null;}
+var POWDEMO=/[?&]pow=demo\b/.test(location.search);
+// demo only. s: made-up score today; pf: [[days from today, made-up predicted score]]; snow: made-up forecast inches by days from today
+var POWFAKE={'Jay Peak':{s:100},'Magic Mountain':{s:96},'Killington':{s:91},
+  'Stowe':{s:74,pf:[[3,96],[4,92]],snow:{2:7,3:9,4:5}},'Saddleback':{s:72,pf:[[2,100]],snow:{1:11,2:8}}};
+function powOf(score){for(var i=0;i<POWLV.length;i++)if(score>=POWLV[i][0])return POWLV[i];return null;}
+function powShown(r){return POWLIVE||(POWDEMO&&!!POWFAKE[r.name]);}
+function powLv(r){return r.open&&powShown(r)?powOf(r.score):null;}                      // pow today
+function powNext(r){if(!powShown(r)||r.all)return [];var out=[];                    // pow predicted on coming days
+  r.d.forEach(function(d,i){var lv=d.pow!=null&&!d.past?powOf(d.pow):null;if(lv)out.push({i:i,lv:lv,day:S.days[i]});});return out;}
 function render(){
   var top=S.open[0], n=S.nf, indy=PASS==='indy'&&hasIndy(), what=indy?'Indy Pass resorts':'resorts';
   $('pass').hidden=!hasIndy();
@@ -504,7 +530,7 @@ function render(){
   $('map-sub').textContent=(indy?'Indy Pass resorts only. ':'')+'Number in each circle: inches of new snow expected, '+S.period;
   $('map-legend').innerHTML='<span><svg width="18" height="18"><circle cx="9" cy="9" r="8.5" fill="var(--snow)"/><text x="9" y="13" font-size="10" font-weight="600" fill="var(--on-snow)" text-anchor="middle">11</text></svg> Inches of new snow, by region (tap for its resorts)</span>'
     +'<span><svg width="12" height="12"><circle cx="6" cy="6" r="4.2" fill="var(--ink)"/></svg> Top 10 resort</span><span><svg width="10" height="10"><circle cx="5" cy="5" r="2.8" fill="var(--ink)"/></svg> Open</span><span><svg width="10" height="10"><circle cx="5" cy="5" r="2.8" fill="var(--panel)" stroke="var(--muted)"/></svg> Closed</span>';
-  $('powdemo').innerHTML=POWDEMO?'<div class="powdemo">DEMO · three resorts have made-up scores, to show what a POW alert row looks like</div>':'';
+  $('powdemo').innerHTML=POWDEMO?'<div class="powdemo">DEMO · five resorts have made-up numbers: three with pow today, two with pow predicted on coming days</div>':'';
   drawMap();
   drawTop();drawRegions();drawAz();
   $('az-n').textContent='('+S.rs.length+')';
