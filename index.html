@@ -106,6 +106,19 @@ details[open]>summary .chev::before{transform:translate(0,-2px) rotate(45deg)}
 .az{border-top:0}
 button.tog{font:inherit;font-size:13px;font-weight:600;color:var(--ink);background:var(--panel);border:1.5px solid var(--ink);border-radius:6px;padding:4px 10px;cursor:pointer}
 .notes{font-size:13px;color:var(--muted)}
+.rubric{border-top:1px solid var(--line);font-size:13px}
+.rubric>summary{font-size:14px;padding:9px 0}
+.rubric p{margin:0 0 10px;max-width:72ch}
+.rgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px 26px;margin-bottom:10px}
+.rgrid h3{margin:0 0 4px;font-size:13.5px;font-weight:600}
+.rgrid h3 small{font-weight:400;color:var(--muted);margin-left:4px}
+.rgrid ul{margin:0;padding-left:17px}
+.rgrid li{margin:0 0 2px}
+.rgrid table{border-collapse:collapse;width:100%;max-width:300px}
+.rgrid th,.rgrid td{text-align:left;padding:2px 10px 2px 0;border-bottom:1px solid var(--line);font-weight:400}
+.rgrid th{color:var(--muted);font-size:12px}
+.rgrid td:last-child,.rgrid th:last-child{text-align:right;padding-right:0}
+.sc{font-weight:600;color:var(--ink)}
 .notes summary{padding:10px 0;font-weight:600;color:var(--ink)}
 .notes p{margin:0 0 8px;max-width:68ch}
 .tblbar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;margin:0 0 10px}
@@ -170,6 +183,30 @@ a{color:inherit}
 
   <section class="card" id="top10-card">
     <div class="cardhead"><h2><span id="top10-h">Top 10 right now</span><span class="passtag" hidden></span></h2><p>Tap a column heading to sort every list on the page · tap a name for that resort's snow report</p></div>
+    <details class="az rubric" id="rubric"><summary class="plain"><span class="chev"></span><span>How the score works</span></summary>
+      <p><b>Ski day score</b>, out of 100, for skiing <b>today</b>: fresh snow + surface + trails open + temperature + wind, then a limit if one applies. Every resort's points are in the table at the bottom of the page.</p>
+      <div class="rgrid">
+        <div><h3>1. Fresh snow <small>up to 40</small></h3><ul>
+          <li>Last 3 days: 3 points per inch</li>
+          <li>Days 4 to 7: 1 point per inch, up to 10</li>
+          <li>Overnight bonus: +5 if at least half of the 3-day snow came in the latest report</li>
+          <li>Thaw rule: snow that fell before a high above 35°F counts as nothing</li></ul></div>
+        <div><h3>2. Surface <small>25 or 0</small></h3><ul>
+          <li>25: no thaw and refreeze since the last 4" or more of snow</li>
+          <li>0: it went above 35°F and refroze, with under 4" of new snow on top</li></ul></div>
+        <div><h3>3. Trails open <small>up to 25</small></h3>
+          <table><tr><th>Open</th><th>Points</th></tr><tr><td>25% or less</td><td>0</td></tr><tr><td>50%</td><td>7.5</td></tr><tr><td>75%</td><td>15</td></tr><tr><td>90%</td><td>21</td></tr><tr><td>100%</td><td>25</td></tr></table></div>
+        <div><h3>4. Daytime high <small>up to 10</small></h3>
+          <table><tr><th>High</th><th>Points</th></tr><tr><td>32°F or below</td><td>10</td></tr><tr><td>33 to 36°F</td><td>5</td></tr><tr><td>37 to 40°F</td><td>2</td></tr><tr><td>Above 40°F</td><td>0</td></tr></table></div>
+        <div><h3>5. Wind gusts <small>up to 10</small></h3><ul>
+          <li>25 mph or less: 10</li>
+          <li>26 to 44 mph: lose half a point per mph above 25</li>
+          <li>45 mph or more: 0</li></ul></div>
+        <div><h3>6. Limits <small>the lowest one that applies wins</small></h3>
+          <table><tr><th>Condition</th><th>Most it can score</th></tr><tr><td>Rain while skiing</td><td>30</td></tr><tr><td>Under 25% of trails open</td><td>44</td></tr><tr><td>Thaw and refreeze, under 4" on top</td><td>45</td></tr><tr><td>Gusts over 45 mph</td><td>50</td></tr><tr><td>25 to 49% of trails open</td><td>59</td></tr><tr><td>50 to 74% of trails open</td><td>79</td></tr></table></div>
+      </div>
+      <p class="meta">Snow is what each resort reported. Temperatures and gusts are weather-model figures for mid-mountain, 8 am to 4 pm; thaws are checked over the past 10 days. Summits are colder and windier than these numbers.</p>
+    </details>
     <div id="top10"></div>
   </section>
 
@@ -200,11 +237,11 @@ a{color:inherit}
       <p><b>Past 7 days</b> and <b>Past 3 days</b> add up each resort's last seven and last three daily snow reports, including this morning's once the resort has posted it. Every gray bar you see is counted, and each bar's number is its inches. When today's report comes in, the report from eight days back drops out and its bar is no longer drawn. A dash means the resort posted no report that day. Region rows show the average across the region's open resorts. <b>Next 7 days</b> is the forecast total at mid-mountain; a range means the two forecasts disagree. <b>On the ground</b> is the depth each resort reports, base to summit. All in inches.</p>
       <p><b>Day columns:</b> the dark upright line splits what already fell (left) from the forecast (right). The small downward triangle marks today. Each gray bar sits on the date of the resort's report; a gray block under today's bar is this morning's report. Resorts post at different times, so some have no report for today yet.</p>
       <p><b>Warnings appear only when there is something to warn about.</b> Rain means a tenth of an inch or more of rain that day. Windy means the forecast model shows 20 mph or more; summits and ridges usually run higher, so treat it as a hint of possible lift holds.</p>
-      <p><b>Ranking</b> favors snow arriving in the next few days, a deeper base and more open trails, and marks down rain and thaws. Drive times are rough estimates. Resorts with fewer than 20 trails are left out.</p>
+      <p><b>Ranking</b> is by the Ski day score for today; open "How the score works" above the Top 10 for the full rules. Ties go to the resort with more fresh snow. Drive times are rough estimates. Resorts with fewer than 20 trails are left out.</p>
       <p><b>Indy Pass:</b> the snowflake marks resorts on OnTheSnow's Indy Pass list. Choose "Indy Pass" above the map to show only those everywhere on the page, re-ranked among themselves; small Indy hills with fewer than 20 trails are added in that view. "Discount only" marks partner mountains that give discounted tickets rather than free days. Check the Indy Pass site for blackout dates before you go.</p>
       <p><b>Tap a resort's name</b> to open its own snow report on OnTheSnow (trail and lift status, recent snowfall, webcams).</p>
       <p><b>The table</b> at the bottom holds every number on this page. "Model" snow is worked out from the MET Norway forecast; "OnTheSnow" snow is that site's own 8-day forecast. Copy as CSV gives text you can paste into a spreadsheet.</p>
-      <p>Resort reports: OnTheSnow. Weather forecast: MET Norway (about nine days ahead; the later days are less certain).</p>
+      <p>Resort reports: OnTheSnow. Weather forecast: MET Norway (about nine days ahead; the later days are less certain). Past temperatures and today's gusts for the score: Open-Meteo.</p>
       <p id="visit-note" hidden>This page keeps a simple count of visits: the time, the site that linked here, and the visitor's time zone, language and screen size. No names, no addresses, no cookies.</p>
     </details>
   </section>
@@ -278,11 +315,11 @@ function shape(data){
     var tot=function(a){var k=a.filter(function(v){return v!=null;});return k.length?k.reduce(function(x,y){return x+y;},0):null;};
     var past7=tot(seq), past3=tot(seq.slice(-3));
     var lo=Math.min(r.fc,r.ots), hi=Math.max(r.fc,r.ots), split=hi-lo>3&&hi>lo*1.4, snow=(r.fc+r.ots)/2;
-    var o={name:r.n,st:r.st,url:/^[a-z0-9-]+\/[a-z0-9-]+$/.test(r.u||'')?'https://www.onthesnow.com/'+r.u+'/skireport':'',open:!!r.o,score:r.s,fc:r.fc,ots:r.ots,drive:r.dr,past7:past7,past3:past3,rep:p0,indy:r.i||0,snow:snow,snowLabel:split?inches(lo,hi):Math.round(snow)+'"',base:r.b,top:r.t,pct:r.pct,lat:r.lat,lon:r.lon,d:d,region:regionOf(r)};
+    var o={name:r.n,st:r.st,url:/^[a-z0-9-]+\/[a-z0-9-]+$/.test(r.u||'')?'https://www.onthesnow.com/'+r.u+'/skireport':'',open:!!r.o,score:r.s,k:r.k||null,fc:r.fc,ots:r.ots,drive:r.dr,past7:past7,past3:past3,rep:p0,indy:r.i||0,snow:snow,snowLabel:split?inches(lo,hi):Math.round(snow)+'"',base:r.b,top:r.t,pct:r.pct,lat:r.lat,lon:r.lon,d:d,region:regionOf(r)};
     o.warn=HZ.map(function(h){var fl=d.map(function(x){return x.f[h[0]];});return fl.some(Boolean)?{k:h[0],label:h[1],when:runs(fl)}:null;}).filter(Boolean);
     return o;
   });
-  rs.sort(function(a,b){return (b.open-a.open)||(b.score-a.score)||(b.snow-a.snow);});
+  rs.sort(function(a,b){return (b.open-a.open)||(b.score-a.score)||((b.k?b.k[0]:0)-(a.k?a.k[0]:0))||((b.past3||0)-(a.past3||0))||(b.snow-a.snow);});   // ties: more fresh-snow points, then more snow in the past 3 days
   var open=rs.filter(function(r){return r.open;});
   open.forEach(function(r,i){r.rank=i+1;});
   var byReg={};rs.forEach(function(r){(byReg[r.region]=byReg[r.region]||[]).push(r);});
@@ -349,10 +386,14 @@ function groundCell(it){
   return '<div class="cell"><span class="v">'+inches(Math.min(b,it.top),Math.max(b,it.top))+'</span><span class="cap">on ground</span><div class="track g"><i style="left:'+Math.min(l,94).toFixed(1)+'%;width:'+w.toFixed(1)+'%"></i></div></div>';
 }
 function chips(w){return w&&w.length?'<div class="warn">'+w.map(function(x){return '<span class="chip">'+glyph(x.k,13)+esc(x.label+(x.when?': '+x.when:''))+'</span>';}).join('')+'</div>':'';}
+var CAPS={rain:'rain while skiing',trails25:'under 25% of trails open',refreeze:'thaw and refreeze, under 4" on top',gusts:'gusts over 45 mph',trails50:'25 to 49% of trails open',trails75:'50 to 74% of trails open'};
+function scoreWhy(r){var k=r.k;if(!k)return 'Ski day score';   // k = [snow, surface, trails, temperature, wind, limit, why, daytime high, gusts, thaw date, snow on top]
+  var f=function(v){return String(Math.round(v*10)/10);};
+  return 'Fresh snow '+f(k[0])+' + surface '+k[1]+' + trails '+f(k[2])+' + temperature '+k[3]+' + wind '+f(k[4])+(k[5]!=null?'. Limited to '+k[5]+': '+(CAPS[k[6]]||''):'')+'. Today: high '+k[7]+'°F, gusts '+k[8]+' mph.';}
 function resortRow(r,showRegion,pos){   // pos: place in the Top 10 list (1 to 10); other lists show no number
-  var sub=(showRegion==='st'?[r.st]:[]).concat([r.open?r.pct+'% open':'closed']).concat(r.indy===2?['Indy: discount only']:[]);
+  var sub=(showRegion==='st'?[esc(r.st)]:[]).concat(r.open?['<span class="sc" title="'+esc(scoreWhy(r))+'">Score '+r.score+'</span>']:[]).concat([r.open?r.pct+'% open':'closed']).concat(r.indy===2?['Indy: discount only']:[]);
   var ind=r.indy?'<span class="ind" title="Indy Pass'+(r.indy===2?' partner: discounted tickets':'')+'">'+flake(13)+'<span class="sr">Indy Pass</span></span>':'';
-  return '<div class="row'+(r.open?'':' closed')+'"><div class="rk">'+(pos||'')+'</div><div class="who"><div class="nm">'+(r.url?'<a class="rl" href="'+r.url+'" target="_blank" rel="noopener">'+esc(r.name)+'<svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2H10v5.5M10 2L2.5 9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></a>':esc(r.name))+ind+'</div><div class="sb">'+esc(sub.join(' · '))+'</div></div>'
+  return '<div class="row'+(r.open?'':' closed')+'"><div class="rk">'+(pos||'')+'</div><div class="who"><div class="nm">'+(r.url?'<a class="rl" href="'+r.url+'" target="_blank" rel="noopener">'+esc(r.name)+'<svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2H10v5.5M10 2L2.5 9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></a>':esc(r.name))+ind+'</div><div class="sb">'+sub.join(' · ')+'</div></div>'
     +pastCells(r)+snowCell(r)+(r.open?groundCell(r):groundCell({top:null}))+strip(r)+(r.open?chips(r.warn):'')+'</div>';
 }
 /* One sort for the whole page: tapping a column heading in any list re-sorts all of them (rank = best first, name, or a snow column).
@@ -466,7 +507,15 @@ function tcols(){
     {k:'rain',h:'Rain, total (in)',d:2,get:function(r){return r.d.reduce(function(a,x){return a+(x.rain||0);},0);}},
     {k:'wind',h:'Peak wind (mph)',get:function(r){return dmax(r,'wind');}},
     {k:'hi',h:'Warmest high (°F)',get:function(r){return dmax(r,'hi');}},
-    {k:'score',h:'Score',get:function(r){return r.score;}}];
+    {k:'score',h:'Ski day score',get:function(r){return r.open?r.score:null;}},
+    {k:'kf',h:'Points: fresh snow (of 40)',d:1,get:function(r){return r.open&&r.k?r.k[0]:null;}},
+    {k:'ku',h:'Points: surface (25 or 0)',get:function(r){return r.open&&r.k?r.k[1]:null;}},
+    {k:'kt',h:'Points: trails open (of 25)',d:1,get:function(r){return r.open&&r.k?r.k[2]:null;}},
+    {k:'kh',h:'Points: daytime high (of 10)',get:function(r){return r.open&&r.k?r.k[3]:null;}},
+    {k:'kw',h:'Points: wind gusts (of 10)',d:1,get:function(r){return r.open&&r.k?r.k[4]:null;}},
+    {k:'kc',h:'Score limit',get:function(r){return r.open&&r.k&&r.k[5]!=null?r.k[5]:null;}},
+    {k:'khi',h:'Today: daytime high (°F)',get:function(r){return r.k?r.k[7]:null;}},
+    {k:'kg',h:'Today: gusts (mph)',get:function(r){return r.k?r.k[8]:null;}}];
   return c;
 }
 function dayCols(m){var mm=MEAS.filter(function(x){return x[0]===m;})[0];

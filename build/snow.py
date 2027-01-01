@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Northeast snow report data pull. Prints a ranked table (and writes snow.json).
-Sources: onthesnow.com state pages (resort-reported depth, open terrain, recent snow, 8-day snow forecast)
-and api.met.no (about 9-10 days of temperature + precipitation at mid-mountain height).
+Sources: onthesnow.com state pages (resort-reported depth, open terrain, recent snow, 8-day snow forecast),
+api.met.no (about 9-10 days of temperature + precipitation at mid-mountain height) and
+api.open-meteo.com (the past ten days' highs and lows at mid-mountain, for the thaw checks in the score).
 Usage: python3 snow.py [outdir]"""
-import json, math, re, subprocess, sys, datetime as dt
+import json, math, os, re, subprocess, sys, time, datetime as dt
 from concurrent.futures import ThreadPoolExecutor
 from zoneinfo import ZoneInfo
 
@@ -75,6 +76,7 @@ def forecast(lat, lon, alt):
         if covered and t < covered: continue
         now = d["instant"]["details"]["air_temperature"]
         wind = max(d["instant"]["details"].get("wind_speed", 0) * 2.237, d["instant"]["details"].get("wind_speed_of_gust", 0) * 2.237 * 0.6)
+        gust = (d["instant"]["details"].get("wind_speed_of_gust") or d["instant"]["details"].get("wind_speed", 0) * 1.7) * 2.237   # mph; met.no has no gust figure for the US, so this is an estimate (used only if Open-Meteo fails)
         if "next_1_hours" in d: hrs, det = 1, d["next_1_hours"]["details"]; lo = hi = now
         elif "next_6_hours" in d:
             hrs, det = 6, d["next_6_hours"]["details"]
@@ -84,7 +86,11 @@ def forecast(lat, lon, alt):
         mm, tm = det.get("precipitation_amount", 0) or 0, (lo + hi) / 2
         snow_frac = 1 if tm <= 0 else 0 if tm >= 2 else (2 - tm) / 2
         ratio = 1.5 if tm <= -9 else 1.2 if tm <= -4 else 1.0 if tm <= 0 else 0.8   # cm of snow per mm of water
-        day = days.setdefault(t.astimezone(TZ).date(), {"snow": 0, "rain": 0, "hi": -99, "lo": 99, "hrs": 0, "wind": 0})
+        day = days.setdefault(t.astimezone(TZ).date(), {"snow": 0, "rain": 0, "hi": -99, "lo": 99, "hrs": 0, "wind": 0, "dhi": None, "gust": None, "drain": 0})
+        h0 = t.astimezone(TZ).hour
+        if h0 < 16 and h0 + hrs > 8:                                   # skiing hours, 8 am to 4 pm
+            day["dhi"] = max(f(hi), day["dhi"] if day["dhi"] is not None else -99); day["gust"] = max(gust, day["gust"] or 0)
+            day["drain"] += mm * (1 - snow_frac) / 25.4
         day["snow"] += mm * snow_frac * ratio / 2.54; day["rain"] += mm * (1 - snow_frac) / 25.4
         day["wind"] = max(day["wind"], wind)
         day["hi"], day["lo"], day["hrs"] = max(day["hi"], f(hi)), min(day["lo"], f(lo)), day["hrs"] + hrs
@@ -119,13 +125,11 @@ def analyse(slug, o, st, indy=0):
     rep0 = round(rec[str(d0)], 1) if str(d0) in rec else None                                       # the report dated the first forecast day, if posted yet
     week = {str(d["date"]) for d in days[:7]}                                                       # the page shows 7 days back + 7 ahead
     ots7 = inch(sum(x["snow"] or 0 for x in o["forecast"] if x.get("date") in week))
-    weighted = sum(d["snow"] * (1 if i < 4 else 0.5) for i, d in enumerate(days))   # near-term snow counts double
-    penalty = sum((1 if i < 6 else 0.5) * (60 * d["rain"] + (4 * min(1.5, (d["hi"] - 32) / 10) if d["hi"] >= 36 else 0)) for i, d in enumerate(days))
-    score = (40 * min(weighted, 16) / 16 * (1 - 0.6 * (snow - fresh) / snow if snow else 1) + 15 * min(depth, 30) / 30
-             + 20 * min(pct, 60) / 60 + 10 * min(last72, 8) / 8 - min(35, penalty))
+    t0 = days[0]                                                                                    # the ski day being scored: the first forecast day
+    today = dict(hi=t0["dhi"] if t0["dhi"] is not None else t0["hi"], gust=t0["gust"] if t0["gust"] is not None else t0["wind"] * 1.5, rain=t0["drain"] if t0["dhi"] is not None else t0["rain"], lo=t0["lo"])
     R = 3959; la1, lo1, la2, lo2 = map(math.radians, (*HOME, float(lat), float(lon)))
     miles = 2 * R * math.asin(math.sqrt(math.sin((la2 - la1) / 2) ** 2 + math.cos(la1) * math.cos(la2) * math.sin((lo2 - lo1) / 2) ** 2))
-    return dict(name=o["title_short"], st=st, slug=slug, path=f'{o["region"]}/{slug}', open=o["status"]["openFlag"] == 1, score=round(score),
+    return dict(name=o["title_short"], st=st, slug=slug, path=f'{o["region"]}/{slug}', open=o["status"]["openFlag"] == 1, score=0, rec=rec, today=today, mid=mid, pct_raw=pct,
                 drive_h=round(miles * 1.3 / 58 * 2) / 2, snow_fc=round(snow, 1), ots_fc=round(inch(sum(x["snow"] or 0 for x in o["forecast"])), 1),
                 rain=round(rain, 2), thaw_days=sum(1 for d in days if d["hi"] >= 36), wreck_days=[str(days[i]["date"]) for i in wreck],
                 fresh_after=round(fresh, 1), depth=("-".join(str(round(x)) for x in sorted({depths[0], depths[-1]})) if depths else "?"),
@@ -134,6 +138,76 @@ def analyse(slug, o, st, indy=0):
                 days=[dict(date=str(d["date"]), snow=round(d["snow"], 1), rain=round(d["rain"], 2), hi=round(d["hi"]), lo=round(d["lo"]), wind=round(d["wind"])) for d in days],
                 lat=float(lat), lon=float(lon), base_in=round(depths[0]) if depths else None, top_in=round(depths[-1]) if depths else None,
                 indy=indy, small=(runs.get("total") or 0) < MIN_RUNS, past=past, rep0=rep0, fc7=round(sum(d["snow"] for d in days[:7]), 1), ots7=round(ots7, 1))
+
+def past_temps(rows, d0):
+    """From api.open-meteo.com, at mid-mountain: {path: {date: [high F, low F]}} for the ten days before d0, and {path: strongest gust in mph, 8 am - 4 pm on d0}.
+    If that fails, temperatures fall back to what earlier runs saved in data.json (their past highs plus their forecast for days now past) and gusts to an estimate."""
+    out = {r["path"]: {} for r in rows}; gusts = {}
+    for cand in (os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data.json"), "/home/user/snow-report/data.json"):
+        try: prev = json.load(open(cand))
+        except Exception: continue
+        p0 = dt.date.fromisoformat(prev["days"][0])
+        for r in prev["resorts"]:
+            if r.get("u") not in out: continue
+            for i, v in enumerate(r.get("h") or []):
+                if v: out[r["u"]].setdefault(str(p0 - dt.timedelta(days=len(r["h"]) - i)), v)
+            for i, d in enumerate(r.get("d") or []): out[r["u"]].setdefault(str(p0 + dt.timedelta(days=i)), [d[2], d[3]])
+    live = 0
+    for i in range(0, len(rows), 40):
+        part = rows[i:i + 40]
+        url = ("https://api.open-meteo.com/v1/forecast?latitude=" + ",".join(f'{r["lat"]:.4f}' for r in part) + "&longitude=" + ",".join(f'{r["lon"]:.4f}' for r in part)
+               + "&elevation=" + ",".join(str(int(r["mid"])) if r["mid"] else "nan" for r in part)
+               + "&daily=temperature_2m_max,temperature_2m_min&hourly=wind_gusts_10m&past_days=10&forecast_days=1&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=America%2FNew_York")
+        for attempt in range(3):
+            try:
+                got = json.loads(curl(url, ua="ne-snow-report/1.0"))
+                if isinstance(got, dict): got = [got]
+                assert len(got) == len(part) and "daily" in got[0], str(got)[:200]
+                for r, g in zip(part, got):
+                    for day, hi, lo in zip(g["daily"]["time"], g["daily"]["temperature_2m_max"], g["daily"]["temperature_2m_min"]):
+                        if hi is not None and lo is not None: out[r["path"]][day] = [round(hi), round(lo)]
+                    ski = [v for tm, v in zip(g["hourly"]["time"], g["hourly"]["wind_gusts_10m"]) if tm[:10] == str(d0) and 8 <= int(tm[11:13]) < 16 and v is not None]
+                    if ski: gusts[r["path"]] = max(ski)
+                live += len(part); break
+            except Exception as e:
+                print(f"open-meteo attempt {attempt + 1} failed: {e!r}"[:300], file=sys.stderr); time.sleep(4)
+    keep = {str(d0 - dt.timedelta(days=b)) for b in range(1, 11)}
+    return {k: {day: v for day, v in m.items() if day in keep} for k, m in out.items()}, gusts, live
+
+def ski_day_score(r, temps, d0):
+    """The user's "Ski day score" for the first forecast day: fresh snow + surface + trails open + daytime high + gusts, max 100, then the limits."""
+    rec, t = r["rec"], r["today"]
+    day = lambda b: str(d0 - dt.timedelta(days=b))
+    hot = [b for b in range(1, 11) if temps.get(day(b)) and temps[day(b)][0] > 35]            # past days with a high above 35 F (1 = yesterday)
+    thawed_after = lambda b: any(h <= b for h in hot)                                          # snow reported b days ago, then a thaw on that day or later
+    L = 0 if day(0) in rec else 1                                                              # latest report: today's once posted, else yesterday's
+    got = lambda b: 0 if thawed_after(b) else (rec.get(day(b)) or 0)
+    s3 = sum(got(b) for b in range(L, L + 3)); s47 = sum(got(b) for b in range(L + 3, L + 7))
+    bonus = 5 if s3 > 0 and got(L) >= s3 / 2 else 0
+    snow = min(40, 3 * s3 + min(10, s47) + bonus)
+    # surface: the latest thaw that then refroze, and how much snow has been reported on top of it
+    refroze, on_top, thaw_day = False, None, None
+    if hot:
+        b = min(hot); lows = [temps[day(x)][1] for x in range(1, b) if temps.get(day(x))] + [t["lo"]]
+        if any(lo <= 32 for lo in lows):
+            on_top = sum(rec.get(day(x)) or 0 for x in range(0, b)); thaw_day = day(b); refroze = on_top < 4
+    surface = 0 if refroze else 25
+    pct = r["pct_raw"] if r["open"] else 0
+    trails = 0 if pct <= 25 else (pct - 25) * 0.3 if pct <= 75 else 15 + (min(pct, 100) - 75) * 0.4
+    hi, g = round(t["hi"]), round(t["gust"])
+    temp = 10 if hi <= 32 else 5 if hi <= 36 else 2 if hi <= 40 else 0
+    wind = 10 if g <= 25 else 0 if g >= 45 else 10 - 0.5 * (g - 25)
+    rain = t["rain"] >= 0.02
+    caps = [(30, "rain") if rain else None, (44, "trails25") if pct < 25 else None, (45, "refreeze") if refroze else None, (50, "gusts") if g > 45 else None,
+            (59, "trails50") if 25 <= pct < 50 else None, (79, "trails75") if 50 <= pct < 75 else None]
+    caps = sorted(c for c in caps if c)
+    total = min(100, snow + surface + trails + temp + wind)
+    score = min(total, caps[0][0]) if caps else total
+    r["score"] = round(score)
+    r["parts"] = dict(snow=round(snow, 1), surface=surface, trails=round(trails, 1), temp=temp, wind=round(wind, 1), total=round(total, 1), cap=caps[0][0] if caps and caps[0][0] < total else None,
+                      why=caps[0][1] if caps and caps[0][0] < total else None, hi=hi, gust=g, rain=round(t["rain"], 2), s3=round(s3, 1), s47=round(s47, 1), bonus=bonus,
+                      thaw=thaw_day, on_top=None if on_top is None else round(on_top, 1), last_hot=day(min(hot)) if hot else None)
+    r["hist"] = [temps.get(day(b)) for b in range(10, 0, -1)]
 
 def main():
     out = sys.argv[1] if len(sys.argv) > 1 else "."
@@ -148,22 +222,32 @@ def main():
             if (o["runs"].get("total") or 0) >= MIN_RUNS or tag: jobs.append((slug, o, st, tag))   # small hills only if they take the Indy Pass
     with ThreadPoolExecutor(4) as ex: rows = list(ex.map(lambda j: analyse(*j), jobs))
     skipped += [j[1]["title_short"] for j, r in zip(jobs, rows) if not r]
-    rows = sorted([r for r in rows if r], key=lambda r: -r["score"])
+    rows = [r for r in rows if r]
+    d0 = dt.date.fromisoformat(rows[0]["days"][0]["date"])
+    temps, gusts, live = past_temps(rows, d0); n_all = len(rows)
+    for r in rows:
+        if r["path"] in gusts: r["today"]["gust"] = gusts[r["path"]]
+        ski_day_score(r, temps[r["path"]], d0)
+    rows.sort(key=lambda r: (-r["score"], -r["parts"]["total"], -r["parts"]["snow"], r["name"]))
     json.dump(rows, open(f"{out}/snow.json", "w"), indent=1); json.dump(GEO, open(f"{out}/geo.json", "w"))
     # compact copy for the report web page (only the fields the page shows)
     page = {"updated": max(r["updated"] for r in rows), "days": [d["date"] for d in rows[0]["days"][:7]], "resorts": [
         {"n": r["name"], "st": r["st"], "o": int(r["open"]), "s": r["score"], "dr": r["drive_h"], "fc": r["fc7"], "ots": r["ots7"], "p": r["past"], "p0": r["rep0"], "i": r["indy"], "sm": int(r["small"]),
          "b": r["base_in"], "t": r["top_in"], "pct": r["pct"], "lat": round(r["lat"], 3), "lon": round(r["lon"], 3), "u": r["path"],
-         "d": [[d["snow"], d["rain"], d["hi"], d["lo"], d["wind"]] for d in r["days"][:7]]} for r in rows]}
+         "d": [[d["snow"], d["rain"], d["hi"], d["lo"], d["wind"]] for d in r["days"][:7]], "h": r["hist"],
+         "k": [r["parts"][x] for x in ("snow", "surface", "trails", "temp", "wind", "cap", "why", "hi", "gust", "thaw", "on_top")]} for r in rows]}
     json.dump(page, open(f"{out}/data.json", "w"), separators=(",", ":"))
     rows = [r for r in rows if not r["small"]]            # the printed ranking keeps to ski areas with 20+ trails
     span = rows[0]["days"]; print(f"Forecast window: {span[0]['date']} to {span[-1]['date']} ({len(span)} days). Temps/snow at mid-mountain. Inches, deg F.")
     print("[Indy] after a name = the resort takes the Indy Pass; [Indy, discount only] = partner mountain, discounted tickets rather than free days.")
-    print("Score | Resort (state, ~drive hrs) | snow fcst (met.no / OnTheSnow 8d) | rain | thaw days | fresh snow after last thaw/rain | depth | last 72h | runs open | lifts")
+    print(f"Score = the user's Ski day score for {d0} (today): fresh snow (max 40) + surface (25 or 0) + trails open (max 25) + daytime high (max 10) + wind gusts (max 10), then a limit if one applies.")
+    print(f"Past temperatures (for the thaw checks) and today's gusts: live for {live} of {n_all} resorts" + ("" if live == n_all else " (weather service unavailable for the rest: past temperatures from what earlier runs saved, gusts estimated from the average wind)") + ".")
+    print("Score [snow+surface+trails+temp+wind; limit] | Resort (state, ~drive hrs) | today: daytime high, gusts, rain 8am-4pm | last thaw (high above 35F) and snow reported since | snow fcst next days (met.no / OnTheSnow 8d) | rain fcst | thaw days ahead | depth | last 72h | runs open | lifts")
     for group, title in ((True, "OPEN"), (False, "NOT OPEN / LIMITED (not ranked)")):
         print(f"\n== {title} ==")
         for r in [r for r in rows if r["open"] == group]:
-            print(f'{r["score"]:>3} | {r["name"]}{" [Indy]" if r["indy"] == 1 else " [Indy, discount only]" if r["indy"] == 2 else ""} ({r["st"]}, ~{r["drive_h"]}h) | {r["snow_fc"]}" / {r["ots_fc"]}" | {r["rain"]}" | {r["thaw_days"]} | {r["fresh_after"]}" | {r["depth"]}" | {r["last72"]}" | {r["runs"]} ({r["pct"]}%) | {r["lifts"]}')
+            k = r["parts"]; why = {"rain": "rain while skiing", "trails25": "under 25% of trails open", "refreeze": "thaw and refreeze, under 4 in. on top", "gusts": "gusts over 45 mph", "trails50": "25-49% of trails open", "trails75": "50-74% of trails open"}
+            print(f'{r["score"]:>3} [{k["snow"]:g}+{k["surface"]}+{k["trails"]:g}+{k["temp"]}+{k["wind"]:g}{"; limited to " + str(k["cap"]) + ": " + why[k["why"]] if k["cap"] else ""}] | {r["name"]}{" [Indy]" if r["indy"] == 1 else " [Indy, discount only]" if r["indy"] == 2 else ""} ({r["st"]}, ~{r["drive_h"]}h) | {k["hi"]}F, {k["gust"]} mph, {k["rain"]}" | {(k["last_hot"] + (", " + str(k["on_top"]) + " in. since" if k["on_top"] is not None else ", not refrozen")) if k["last_hot"] else "none in 10 days"} | {r["snow_fc"]}" / {r["ots_fc"]}" | {r["rain"]}" | {r["thaw_days"]} | {r["depth"]}" | {r["last72"]}" | {r["runs"]} ({r["pct"]}%) | {r["lifts"]}')
     print("\n== DAY BY DAY, top 20 open (date: snow in / rain in, high/low F; * = rain or thaw day) ==")
     for r in [r for r in rows if r["open"]][:20]:
         print(f'{r["name"]}: ' + "; ".join(f'{d["date"][5:]}{"*" if d["date"] in r["wreck_days"] else ""}: {d["snow"]}/{d["rain"]}, {d["hi"]}/{d["lo"]}' for d in r["days"]))
