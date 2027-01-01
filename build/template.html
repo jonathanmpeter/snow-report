@@ -33,19 +33,31 @@ h2{font-family:var(--display);font-size:21px;line-height:1.1;margin:0;font-weigh
 .lede{margin:6px 0 0;font-size:16px;max-width:62ch}
 .meta{margin:4px 0 0;color:var(--muted);font-size:13px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
-/* powder alert: the resort's own row turns dark and snowy (same look in both themes). The level is spelled out and counted in snowflakes, never color alone. */
-.row.pow{position:relative;overflow:hidden;background:#0d2a52;border-top-color:#0d2a52;border-radius:8px;margin:3px -8px;padding-left:8px;padding-right:8px;
-  --ink:#ffffff;--muted:#d5e3f7;--line:#3d5a86;--panel:#0d2a52;--snow:#8cc2ff;--on-snow:#0b1420;--ground:#b9c8dc;--shade:#1b3a66;--indy:#ff9d9d;color:#fff}
+/* powder alert: the resort's own row turns dark and snowy (same look in both themes). The level is spelled out and counted in snowflakes, never color alone.
+   More pow = more show: level 1 a light, slow flurry; level 2 thicker, faster snow; level 3 a heavy dump, a bright edge, and "POW!" words that swell and fade. */
+.row.pow{position:relative;overflow:hidden;background:var(--panel);border-top-color:transparent;border-radius:8px;margin:3px -8px;padding-left:8px;padding-right:8px;
+  --ink:#ffffff;--muted:#d5e3f7;--line:#4a6894;--panel:#1d4170;--snow:#8cc2ff;--on-snow:#0b1420;--ground:#b9c8dc;--shade:#2b5288;--indy:#ff9d9d;color:#fff}
+.row.pow.lv2{--panel:#123567;--shade:#20487f}
+.row.pow.lv3{--panel:#0a2450;--shade:#183c72;box-shadow:inset 0 0 0 2px #8cc2ff}
 .row.pow+.row{border-top-color:transparent}
-.row.pow::before{content:"";position:absolute;inset:-60px 0 0 0;pointer-events:none;opacity:.45;
-  background-image:radial-gradient(circle,#fff 0 1.6px,transparent 2.2px),radial-gradient(circle,#fff 0 1.1px,transparent 1.7px),radial-gradient(circle,#fff 0 2.1px,transparent 2.7px);
-  background-size:90px 60px,57px 60px,140px 120px;background-position:10px 0,30px 20px,60px 40px}
-.row.pow.lv3::before{animation:powfall 7s linear infinite}
-@keyframes powfall{to{transform:translateY(60px)}}
-@media (prefers-reduced-motion:reduce){.row.pow.lv3::before{animation:none}}
+.row.pow::before,.row.pow::after{content:"";position:absolute;inset:-120px 0 0 0;pointer-events:none;animation:powfall linear infinite}
 .row.pow>*{position:relative}
+.row.pow>.powword{position:absolute}
+@keyframes powfall{to{transform:translateY(120px)}}
+/* level 1: a few small flakes, drifting slowly */
+.row.pow.lv1::before{opacity:.32;animation-duration:18s;background-image:radial-gradient(circle,#fff 0 1.3px,transparent 1.9px);background-size:130px 60px;background-position:20px 10px}
+.row.pow.lv1::after{display:none}
+/* level 2: more flakes, a second layer of bigger ones */
+.row.pow.lv2::before{opacity:.45;animation-duration:11s;background-image:radial-gradient(circle,#fff 0 1.5px,transparent 2.1px),radial-gradient(circle,#fff 0 1.1px,transparent 1.7px);background-size:90px 60px,57px 40px;background-position:10px 0,30px 20px}
+.row.pow.lv2::after{opacity:.4;animation-duration:15s;background-image:radial-gradient(circle,#fff 0 2.2px,transparent 2.9px);background-size:150px 120px;background-position:70px 30px}
+/* level 3: a dump */
+.row.pow.lv3::before{opacity:.6;animation-duration:5s;background-image:radial-gradient(circle,#fff 0 1.6px,transparent 2.2px),radial-gradient(circle,#fff 0 1.2px,transparent 1.8px),radial-gradient(circle,#fff 0 1.9px,transparent 2.5px);background-size:62px 40px,43px 60px,95px 60px;background-position:6px 0,22px 14px,48px 30px}
+.row.pow.lv3::after{opacity:.6;animation-duration:8s;background-image:radial-gradient(circle,#fff 0 3px,transparent 3.8px),radial-gradient(circle,#fff 0 2.4px,transparent 3.1px);background-size:120px 120px,170px 60px;background-position:34px 50px,110px 8px}
+.powword{left:0;top:0;font-family:var(--display);font-weight:700;font-style:italic;font-size:30px;line-height:1;letter-spacing:.03em;color:#fff;opacity:0;pointer-events:none;white-space:nowrap;transform-origin:50% 50%;animation:powpop 6.5s ease-out infinite}
+@keyframes powpop{0%{opacity:0;transform:scale(.25) rotate(-8deg)}12%{opacity:.5}30%{opacity:.34;transform:scale(1.9) rotate(-8deg)}46%,100%{opacity:0;transform:scale(2.6) rotate(-8deg)}}
+@media (prefers-reduced-motion:reduce){.row.pow::before,.row.pow::after{animation:none}.powword{animation:none}.powword:first-of-type{opacity:.22;transform:scale(1.6) rotate(-8deg)}}
 .powtag{display:block;font-weight:700;font-size:12.5px;letter-spacing:.05em;color:#fff;margin:0 0 3px}
-.row.pow.lv3 .powtag{font-size:14px}
+.row.pow.lv2 .powtag{font-size:13.5px}.row.pow.lv3 .powtag{font-size:15px}
 .powtag .pf{letter-spacing:2px;margin-right:6px}
 .powdemo{display:inline-block;background:var(--ink);color:var(--panel);font-weight:600;font-size:12.5px;padding:3px 9px;border-radius:4px;margin:0 0 8px}
 .row{display:grid;grid-template-columns:26px minmax(0,1fr) 60px 60px 80px 90px 280px;column-gap:11px;row-gap:5px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}
@@ -403,8 +415,9 @@ function scoreWhy(r){var k=r.k;if(!k)return 'Ski day score';   // k = [snow, sur
 function resortRow(r,showRegion,pos){   // pos: place in the Top 10 list (1 to 10); other lists show no number
   var sub=(showRegion==='st'?[esc(r.st)]:[]).concat(r.open?['<span class="sc" title="'+esc(scoreWhy(r))+'">Score '+r.score+'</span>']:[]).concat([r.open?r.pct+'% open':'closed']).concat(r.indy===2?['Indy: discount only']:[]);
   var ind=r.indy?'<span class="ind" title="Indy Pass'+(r.indy===2?' partner: discounted tickets':'')+'">'+flake(13)+'<span class="sr">Indy Pass</span></span>':'';
-  var pw=powLv(r), tag=pw?'<span class="powtag"><span class="pf" aria-hidden="true">'+new Array(pw[1]+1).join('❄')+'</span>'+pw[2]+(POWDEMO?' (demo)':'')+'<span class="sr"> powder alert, level '+pw[1]+' of 3</span></span>':'';
-  return '<div class="row'+(r.open?'':' closed')+(pw?' pow lv'+pw[1]:'')+'"><div class="rk">'+(pos||'')+'</div><div class="who">'+tag+'<div class="nm">'+(r.url?'<a class="rl" href="'+r.url+'" target="_blank" rel="noopener">'+esc(r.name)+'<svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2H10v5.5M10 2L2.5 9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></a>':esc(r.name))+ind+'</div><div class="sb">'+sub.join(' · ')+'</div></div>'
+  var pw=powLv(r), words=pw&&pw[1]===3?[[27,6,0],[56,44,1.3],[80,4,2.6],[8,58,3.9],[66,62,5.2]].map(function(w){return '<span class="powword" aria-hidden="true" style="left:'+w[0]+'%;top:'+w[1]+'%;animation-delay:'+w[2]+'s">POW!</span>';}).join(''):'';   // epic only: five words that swell and fade in turn
+  var tag=pw?'<span class="powtag"><span class="pf" aria-hidden="true">'+new Array(pw[1]+1).join('❄')+'</span>'+pw[2]+(POWDEMO?' (demo)':'')+'<span class="sr"> powder alert, level '+pw[1]+' of 3</span></span>':'';
+  return '<div class="row'+(r.open?'':' closed')+(pw?' pow lv'+pw[1]:'')+'">'+words+'<div class="rk">'+(pos||'')+'</div><div class="who">'+tag+'<div class="nm">'+(r.url?'<a class="rl" href="'+r.url+'" target="_blank" rel="noopener">'+esc(r.name)+'<svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2H10v5.5M10 2L2.5 9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></a>':esc(r.name))+ind+'</div><div class="sb">'+sub.join(' · ')+'</div></div>'
     +pastCells(r)+snowCell(r)+(r.open?groundCell(r):groundCell({top:null}))+strip(r)+(r.open?chips(r.warn):'')+'</div>';
 }
 /* One sort for the whole page: tapping a column heading in any list re-sorts all of them (rank = best first, name, or a snow column).
