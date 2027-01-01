@@ -33,6 +33,31 @@ h2{font-family:var(--display);font-size:21px;line-height:1.1;margin:0;font-weigh
 .lede{margin:6px 0 0;font-size:16px;max-width:62ch}
 .meta{margin:4px 0 0;color:var(--muted);font-size:13px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+/* powder alert: its own dark, snowy look in both themes; the level is always spelled out and counted in snowflakes, never color alone */
+#pow{position:relative;overflow:hidden;border-radius:12px;padding:16px 18px 14px;background:#0d2a52;color:#fff;border:2px solid #fff;outline:2px solid #0d2a52}
+#pow::before{content:"";position:absolute;inset:-60px 0 0 0;pointer-events:none;opacity:.5;
+  background-image:radial-gradient(circle,#fff 0 1.6px,transparent 2.2px),radial-gradient(circle,#fff 0 1.1px,transparent 1.7px),radial-gradient(circle,#fff 0 2.1px,transparent 2.7px);
+  background-size:90px 60px,57px 60px,140px 120px;background-position:10px 0,30px 20px,60px 40px}
+#pow.epic::before{animation:powfall 7s linear infinite}
+@keyframes powfall{to{transform:translateY(60px)}}
+@media (prefers-reduced-motion:reduce){#pow.epic::before{animation:none}}
+#pow>*{position:relative}
+.ptitle{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;margin:0 0 10px}
+.ptitle h2{margin:0;font-size:30px;line-height:1;font-weight:700;letter-spacing:.04em}
+.ptitle p{margin:0;font-size:13.5px;color:#d5e3f7}
+.pdemo{display:inline-block;background:#fff;color:#0d2a52;font-weight:700;font-size:12.5px;padding:3px 9px;border-radius:4px;margin:0 0 10px}
+.pw{display:grid;grid-template-columns:150px 92px 1fr;gap:4px 14px;align-items:center;padding:10px 0;border-top:1px solid rgba(255,255,255,.28)}
+.pl{font-weight:700;font-size:13.5px;letter-spacing:.05em;line-height:1.2}
+.pl .pf{display:block;font-size:17px;letter-spacing:2px;margin-bottom:2px}
+.pn{font-size:34px;font-weight:700;line-height:1;text-align:right;white-space:nowrap}
+.pn small{display:block;font-size:11px;font-weight:500;letter-spacing:.06em;text-transform:uppercase;color:#d5e3f7;margin-top:3px}
+.pw.lv3 .pn{font-size:50px}.pw.lv2 .pn{font-size:41px}
+.pw.lv3 .pl{font-size:15.5px}.pw.lv3 .pl .pf{font-size:22px}
+.pd{font-size:14px;line-height:1.35;color:#d5e3f7;min-width:0}
+.pd a,.pd .pr{display:inline;color:#fff;font-size:18px;font-weight:600;text-decoration:underline;text-underline-offset:3px;margin-right:6px}
+.pd .flk{color:#ff9d9d}
+.pkey{margin:8px 0 0;font-size:12.5px;color:#d5e3f7;border-top:1px solid rgba(255,255,255,.28);padding-top:9px}
+@media (max-width:560px){.pw{grid-template-columns:1fr auto}.pd{grid-column:1/-1}.ptitle h2{font-size:26px}}
 .cardhead{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 12px;margin-bottom:6px}
 .cardhead p{margin:0;color:var(--muted);font-size:13px}
 svg{display:block;max-width:100%}
@@ -173,6 +198,8 @@ a{color:inherit}
     <p class="lede" id="lede">Loading the latest numbers.</p>
     <p class="meta" id="meta"></p>
   </header>
+
+  <section id="pow" hidden aria-label="Powder alert"></section>
 
   <section class="card" id="map-card">
     <div class="cardhead"><h2>Where the snow is<span class="passtag" hidden></span></h2><div class="seg" id="pass" role="group" aria-label="Which resorts to show" hidden><span>Show</span><button type="button" data-pass="all" aria-pressed="true">All resorts</button><button type="button" data-pass="indy" aria-pressed="false"><span class="flk-slot"></span> Indy Pass</button></div></div>
@@ -458,6 +485,34 @@ function drawMap(){
   box.innerHTML=s+'</svg>';
 }
 
+/* Powder alert, tied to the Ski day score: 90+ pow, 95+ deep pow, 100 epic pow day.
+   POWLIVE is off until the owner has seen the design: only ?pow=demo shows it, with three made-up, clearly marked alerts. */
+var POWLV=[[100,3,'EPIC POW DAY'],[95,2,'DEEP POW'],[90,1,'POW']], POWLIVE=false;
+var POWDEMO=/[?&]pow=demo\b/.test(location.search);
+function powLv(v){for(var i=0;i<POWLV.length;i++)if(v>=POWLV[i][0])return POWLV[i];return null;}
+function powText(r){var k=r.k||[];return (r.past3!=null?Math.round(r.past3)+'" in the past 3 days':'fresh snow')+(k[7]!=null?' · high '+k[7]+'°F today':'')+(k[8]!=null?' · gusts '+k[8]+' mph':'')+' · '+r.pct+'% of trails open';}
+function powAlerts(){
+  if(POWDEMO){var pick=function(n){return RAW&&RAW.resorts?shape({updated:RAW.updated,days:RAW.days,resorts:RAW.resorts.filter(function(r){return r.n===n;})}).rs[0]:null;},
+      mk=function(n,sc,txt){var r=pick(n)||{name:n,url:'',indy:0};return {r:r,score:sc,lv:powLv(sc),txt:txt};};
+    return [mk('Jay Peak',100,'16" in the past 3 days, 9" of it overnight · high 18°F today · gusts 12 mph · 96% of trails open'),
+            mk('Magic Mountain',96,'11" in the past 3 days · high 24°F today · gusts 15 mph · 90% of trails open'),
+            mk('Killington',91,'9" in the past 3 days · high 29°F today · gusts 22 mph · 88% of trails open')];}
+  if(!POWLIVE)return [];
+  return S.open.filter(function(r){return powLv(r.score);}).map(function(r){return {r:r,score:r.score,lv:powLv(r.score),txt:powText(r)};}).sort(function(a,b){return b.score-a.score||(b.r.past3||0)-(a.r.past3||0);});
+}
+function drawPow(){
+  var box=$('pow'), al=powAlerts();
+  if(!al.length){box.hidden=true;box.innerHTML='';return;}
+  var show=al.slice(0,6), top=show[0].lv[1];
+  box.hidden=false;box.className=top===3?'epic':'';
+  box.innerHTML=(POWDEMO?'<div class="pdemo">DEMO · made-up numbers, to show what an alert looks like</div>':'')
+    +'<div class="ptitle"><h2>'+(top===3?'POW ALERT!':'POW ALERT')+'</h2><p>'+(al.length===1?'One resort scores':al.length+' resorts score')+' 90 or more on the Ski day score today.</p></div>'
+    +show.map(function(a){var r=a.r, ind=r.indy?'<span class="ind" title="Indy Pass">'+flake(14)+'<span class="sr">Indy Pass</span></span>':'';
+      return '<div class="pw lv'+a.lv[1]+'"><div class="pl"><span class="pf" aria-hidden="true">'+new Array(a.lv[1]+1).join('❄')+'</span>'+a.lv[2]+'<span class="sr"> (level '+a.lv[1]+' of 3)</span></div><div class="pn">'+a.score+'<small>score</small></div>'
+        +'<div class="pd">'+(r.url?'<a href="'+r.url+'" target="_blank" rel="noopener">'+esc(r.name)+'</a>':'<span class="pr">'+esc(r.name)+'</span>')+ind+' '+esc(a.txt)+'</div></div>';}).join('')
+    +(al.length>show.length?'<p class="pkey" style="border:0;padding:0">And '+(al.length-show.length)+' more.</p>':'')
+    +'<p class="pkey">Ski day score, out of 100 · ❄ Pow: 90 to 94 · ❄❄ Deep pow: 95 to 99 · ❄❄❄ Epic pow day: 100</p>';
+}
 function render(){
   var top=S.open[0], n=S.nf, indy=PASS==='indy'&&hasIndy(), what=indy?'Indy Pass resorts':'resorts';
   $('pass').hidden=!hasIndy();
@@ -475,6 +530,7 @@ function render(){
   $('map-sub').textContent=(indy?'Indy Pass resorts only. ':'')+'Number in each circle: inches of new snow expected, '+S.period;
   $('map-legend').innerHTML='<span><svg width="18" height="18"><circle cx="9" cy="9" r="8.5" fill="var(--snow)"/><text x="9" y="13" font-size="10" font-weight="600" fill="var(--on-snow)" text-anchor="middle">11</text></svg> Inches of new snow, by region (tap for its resorts)</span>'
     +'<span><svg width="12" height="12"><circle cx="6" cy="6" r="4.2" fill="var(--ink)"/></svg> Top 10 resort</span><span><svg width="10" height="10"><circle cx="5" cy="5" r="2.8" fill="var(--ink)"/></svg> Open</span><span><svg width="10" height="10"><circle cx="5" cy="5" r="2.8" fill="var(--panel)" stroke="var(--muted)"/></svg> Closed</span>';
+  drawPow();
   drawMap();
   drawTop();drawRegions();drawAz();
   $('az-n').textContent='('+S.rs.length+')';
