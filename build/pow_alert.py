@@ -2,18 +2,18 @@
 """Pow alert email for the snow report.
 
   pow_alert.py check   reads data.json; if a day's pow alert is new or stronger than what was already emailed, writes
-                       subject.txt and email.html to the out folder and prints SEND as the last line. Otherwise prints NONE.
+                       subject.txt, email.html and attachment.txt to the out folder and prints SEND as the last line. Otherwise prints NONE.
   pow_alert.py mark    run after the email went out: records what was emailed (build/pow_sent.json) and publishes that file.
   pow_alert.py demo    writes a sample email with made-up numbers (clearly marked as a test). Records nothing.
 
 A pow alert is a Ski day score of 90 or more (90-94 pow, 95-99 deep pow, 100 epic pow day): today's score for open
 resorts, or the predicted score for one of the next six days (data.json "pf"; predictions leave trails open out).
-Indy Pass resorts only (the owner's choice). One email at most per run. A day is emailed again only if its strongest alert goes up a level.
+Full Indy Pass resorts only, no discount-only partners (the owner's choice). One email at most per run. A day is emailed again only if its strongest alert goes up a level.
 The email is a planner: one block per resort with a strip of today and the next six days, pow days dark and the others pale,
 so it is as plain when the pow is NOT coming as when it is.
 Resort names come from the web: they are escaped and treated as plain text.
 """
-import datetime as dt, html, json, os, subprocess, sys
+import datetime as dt, hashlib, html, json, os, subprocess, sys
 from zoneinfo import ZoneInfo
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -35,8 +35,8 @@ def alerts(data):
     d0, out = dt.date.fromisoformat(data["days"][0]), []
     for r in data["resorts"]:
         days = r.get("d") or []
-        if not r.get("i"): continue                                                                  # Indy Pass resorts only
-        base = dict(name=str(r.get("n", ""))[:60], st=str(r.get("st", ""))[:2], indy=True, disc=r.get("i") == 2, pct=r.get("pct"))
+        if r.get("i") != 1: continue                                                                 # full Indy Pass resorts only (2 = discount-only partner: left out)
+        base = dict(name=str(r.get("n", ""))[:60], st=str(r.get("st", ""))[:2], indy=True, disc=False, pct=r.get("pct"))
         if r.get("o") and isinstance(r.get("s"), (int, float)) and r["s"] >= 90:
             seq = [v for v in (list(r.get("p") or []) + ([r["p0"]] if r.get("p0") is not None else []))][-3:]
             fell = sum(v for v in seq if isinstance(v, (int, float)))
@@ -76,7 +76,10 @@ def render(al, fresh, d0, test=False):
     n0 = (best["date"] - d0).days
     subject = (("TEST \u00b7 " if test else "") + f'{flakes(best["lv"])} POW ALERT: {best["name"]}, {best["lvname"].lower()} {out_in(n0)}'
                + ("" if n0 < 2 else f' ({best["date"].strftime("%a")})') + (f" +{len(order) - 1} more" if len(order) > 1 else ""))
-    h = ['<div style="font-family:Arial,Helvetica,sans-serif;max-width:460px;color:#111">']
+    top_lv = max(a["lv"] for a in al)                                                                # the animated banner: snowier, with more "POW" words, at each level
+    edge = "border:3px solid #8cc2ff;" if top_lv == 3 else ""
+    h = ['<div style="font-family:Arial,Helvetica,sans-serif;max-width:460px;color:#111">',
+         f'<img src="cid:att0" width="460" alt="{flakes(top_lv)} POW ALERT" style="display:block;width:100%;max-width:460px;height:auto;box-sizing:border-box;{edge}border-radius:8px;margin:0 0 10px">']
     if test: h.append('<div style="font-size:12px;color:#555;padding:0 0 6px">TEST \u00b7 made-up numbers</div>')
     for rows in order[:MAX_ROWS]:
         top, on = lead(rows), {(a["date"] - d0).days: a for a in rows}
@@ -100,12 +103,15 @@ def render(al, fresh, d0, test=False):
         h.append("</tr></table>")
     rest = len(order) - min(len(order), MAX_ROWS)
     h.append(f'<div style="font-size:14px"><a href="{PAGE}" style="color:#1a56b0">{"+" + str(rest) + " more on the snow page" if rest else "Snow page"}</a></div></div>')
-    return subject, "\n".join(h)
+    return subject, "\n".join(h), top_lv
 
 
-def write(subject, body):
+def write(subject, body, lv):
+    """subject.txt, email.html (its second line is the banner <img>, shown from the inline attachment), attachment.txt (the banner file, as a file reference for the mail tool)."""
     os.makedirs(OUT, exist_ok=True)
     open(os.path.join(OUT, "subject.txt"), "w").write(subject + "\n"); open(os.path.join(OUT, "email.html"), "w").write(body + "\n")
+    gif = os.path.join(REPO, "build", f"pow{lv}.gif")
+    open(os.path.join(OUT, "attachment.txt"), "w").write(f"sha256:{hashlib.sha256(open(gif, 'rb').read()).hexdigest()}:{gif}\n")
 
 
 def load_state():
@@ -121,7 +127,7 @@ def main(mode):
         mk = lambda name, st, n, sc, snow, pct: dict(name=name, st=st, indy=True, disc=False, pct=pct, date=D(n), kind="forecast" if n else "today", score=sc, lv=level(sc)[0], lvname=level(sc)[1],
                                                      snow=f'{snow}" forecast' if n else f'{snow}" last 3 days')
         al = [mk("Jay Peak", "VT", 0, 96, 14, 85), mk("Jay Peak", "VT", 1, 91, 14, 85), mk("Saddleback", "ME", 3, 100, 19, 62), mk("Saddleback", "ME", 4, 93, 19, 62), mk("Magic Mountain", "VT", 5, 92, 8, 40)]
-        subject, body = render(al, {str(a["date"]) for a in al}, d0, test=True); write(subject, body); print(subject); return
+        write(*render(al, {str(a["date"]) for a in al}, d0, test=True)); print(open(os.path.join(OUT, "subject.txt")).read().strip()); return
     if mode == "mark":
         try: p = json.load(open(pending))
         except Exception: print("nothing to record"); return
@@ -139,7 +145,7 @@ def main(mode):
     if os.path.exists(pending): os.remove(pending)
     print(f"alerts now: {len(al)} (resort-days) on {len(top)} day(s); new or stronger: {sorted(fresh)}")
     if not fresh: print("NONE"); return
-    subject, body = render(al, fresh, d0); write(subject, body)
+    subject, body, lv = render(al, fresh, d0); write(subject, body, lv)
     json.dump(top, open(pending, "w"))
     print(subject); print("SEND")
 
