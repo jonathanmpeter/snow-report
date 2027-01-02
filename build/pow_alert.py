@@ -18,7 +18,7 @@ DATA, STATE = os.path.join(REPO, "data.json"), os.path.join(REPO, "build", "pow_
 OUT = "/home/user/weekly-reports/run-pow"
 PAGE = "https://jonathanmpeter.github.io/snow-report/"
 LEVELS = [(100, 3, "Epic pow day"), (95, 2, "Deep pow"), (90, 1, "Pow")]
-PER_DAY = 6                                    # rows shown per day; the rest are counted in one line
+PER_DAY, MAX_ROWS = 4, 8                       # rows shown per day and in all; the rest are one "+N more" link
 
 
 def level(score):
@@ -37,13 +37,13 @@ def alerts(data):
             seq = [v for v in (list(r.get("p") or []) + ([r["p0"]] if r.get("p0") is not None else []))][-3:]
             fell = sum(v for v in seq if isinstance(v, (int, float)))
             lv, nm = level(r["s"])
-            out.append(dict(base, date=d0, kind="today", score=round(r["s"]), lv=lv, lvname=nm, snow=f'{fell:.0f}" in the last 3 days'))
+            out.append(dict(base, date=d0, kind="today", score=round(r["s"]), lv=lv, lvname=nm, snow=f'{fell:.0f}" last 3 days'))
         for x in r.get("pf") or []:
             if not (isinstance(x, list) and len(x) == 2 and isinstance(x[0], int) and 1 <= x[0] <= 6 and isinstance(x[1], (int, float)) and x[1] >= 90): continue
             j, sc = x
             coming = sum(d[0] for d in days[max(0, j - 2):j + 1] if isinstance(d, list) and d and isinstance(d[0], (int, float)))
             lv, nm = level(sc)
-            out.append(dict(base, date=d0 + dt.timedelta(days=j), kind="forecast", score=round(sc), lv=lv, lvname=nm, snow=f'{coming:.0f}" forecast by then'))
+            out.append(dict(base, date=d0 + dt.timedelta(days=j), kind="forecast", score=round(sc), lv=lv, lvname=nm, snow=f'{coming:.0f}" forecast'))
     return sorted(out, key=lambda a: (a["date"], not a["indy"], -a["score"], a["name"]))
 
 
@@ -59,28 +59,31 @@ def news(al, sent):
 
 
 def render(al, fresh, d0, test=False):
+    """Looks like the pow rows on the snow page: one dark row per resort and day, darker with a brighter edge at each level. Nothing else but a link."""
     e, flakes = html.escape, lambda n: "\u2744" * n
     best = max(al, key=lambda a: (str(a["date"]) in fresh, a["lv"], a["indy"], a["score"], -a["date"].toordinal()))
     when = lambda d: "today" if d == d0 else d.strftime("%a %b %-d")
     more = len({(a["name"], a["date"]) for a in al}) - 1
     subject = ("TEST \u00b7 " if test else "") + f'{flakes(best["lv"])} POW ALERT: {best["name"]}, {best["lvname"].lower()} {when(best["date"])}' + (f" (+{more} more)" if more else "")
-    td = 'style="padding:6px 10px 6px 0;border-bottom:1px solid #d5dbe3;vertical-align:top"'
-    h = ['<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.45;color:#111;max-width:620px">']
-    if test: h.append('<p style="margin:0 0 12px;padding:8px 10px;border:2px dashed #111"><b>TEST, made-up numbers.</b> This is what a pow alert email will look like. Nothing here is real.</p>')
-    h.append(f'<p style="margin:0 0 4px;font-size:20px"><b>{flakes(best["lv"])} POW ALERT</b></p>')
-    h.append(f'<p style="margin:0 0 14px">Best bet: <b>{e(best["name"])}</b>, {e(best["lvname"].lower())} {e(when(best["date"]))} (score {best["score"]}).</p>')
-    for day in sorted({a["date"] for a in al}):
-        rows = [a for a in al if a["date"] == day]
-        head = ("Today, " if day == d0 else "") + day.strftime("%A %b %-d") + (" \u00b7 NEW" if str(day) in fresh else " \u00b7 already sent, still on") + ("" if day == d0 else " \u00b7 forecast")
-        h.append(f'<p style="margin:14px 0 2px"><b>{e(head)}</b></p><table cellspacing="0" cellpadding="0" style="border-collapse:collapse;font-size:15px;width:100%">')
-        h.append(f'<tr><th align="left" width="30%" {td}>Resort</th><th align="left" width="23%" {td}>Level</th><th align="left" width="9%" {td}>Score</th><th align="left" width="26%" {td}>Snow</th><th align="left" width="12%" {td}>Open now</th></tr>')
-        for a in rows[:PER_DAY]:
-            pct = f'{round(a["pct"])}%' if isinstance(a["pct"], (int, float)) else "\u2013"
-            h.append(f'<tr><td {td}><b>{e(a["name"])}</b> {e(a["st"])}{" \u00b7 Indy" if a["indy"] else ""}</td><td {td}>{flakes(a["lv"])} {e(a["lvname"])}</td><td {td}>{a["score"]}</td><td {td}>{e(a["snow"])}</td><td {td}>{pct}</td></tr>')
-        h.append("</table>")
-        if len(rows) > PER_DAY: h.append(f'<p style="margin:4px 0 0;color:#555">and {len(rows) - PER_DAY} more that day on the page</p>')
-    h.append(f'<p style="margin:16px 0 6px"><a href="{PAGE}">Open the snow page</a></p>')
-    h.append('<p style="margin:0;color:#555;font-size:13px">A pow alert is a Ski day score of 90 or more. \u2744 pow, \u2744\u2744 deep pow, \u2744\u2744\u2744 epic pow day. Forecast days are predictions and ignore how many trails are open, so check "Open now". Indy = Indy Pass resort. This is an automatic email from the snow report. It is sent only when a day\'s alert is new or gets stronger.</p></div>')
+    look = {1: ("#2a62ad", "#2a62ad"), 2: ("#143a78", "#8cc2ff"), 3: ("#040d24", "#8cc2ff")}          # level: (row, edge)
+    shown, per = [], {}
+    for a in al:                                                                                      # already in order: day, Indy first, best score
+        if per.get(a["date"], 0) < PER_DAY and len(shown) < MAX_ROWS: shown.append(a); per[a["date"]] = per.get(a["date"], 0) + 1
+    h = ['<table cellspacing="0" cellpadding="0" style="border-collapse:separate;border-spacing:0 3px;font-family:Arial,Helvetica,sans-serif;width:100%;max-width:460px">']
+    if test: h.append('<tr><td colspan="2" style="font-size:12px;color:#555;padding:0 0 2px">TEST \u00b7 made-up numbers</td></tr>')
+    for a in shown:
+        bg, edge = look[a["lv"]]; bw = {1: 0, 2: 1, 3: 3}[a["lv"]]
+        pct = f' \u00b7 {round(a["pct"])}% open' if isinstance(a["pct"], (int, float)) else ""
+        day = ("TODAY", a["date"].strftime("%b %-d")) if a["date"] == d0 else (a["date"].strftime("%a").upper(), a["date"].strftime("%b %-d"))
+        cell = f'background:{bg};color:#ffffff;padding:{9 - bw}px 12px;border-top:{bw}px solid {edge};border-bottom:{bw}px solid {edge}'
+        h.append(f'<tr><td bgcolor="{bg}" style="{cell};border-left:{bw}px solid {edge};border-radius:8px 0 0 8px">'
+                 f'<div style="font-size:12px;font-weight:bold;letter-spacing:.06em;color:#ffffff">{flakes(a["lv"])} {e(a["lvname"].upper())}</div>'
+                 f'<div style="font-size:18px;font-weight:bold;line-height:1.25;color:#ffffff">{e(a["name"])}{' <span style="font-size:12px;font-weight:normal">\u00b7 Indy</span>' if a["indy"] else ""}</div>'
+                 f'<div style="font-size:13px;color:#d5e3f7">Score {a["score"]} \u00b7 {e(a["snow"])}{pct}</div></td>'
+                 f'<td bgcolor="{bg}" align="right" width="78" style="{cell};border-right:{bw}px solid {edge};border-radius:0 8px 8px 0;white-space:nowrap">'
+                 f'<div style="font-size:18px;font-weight:bold;line-height:1.2;color:#ffffff">{day[0]}</div><div style="font-size:13px;color:#d5e3f7">{day[1]}</div></td></tr>')
+    rest = len(al) - len(shown)
+    h.append(f'<tr><td colspan="2" style="font-size:14px;padding:5px 0 0"><a href="{PAGE}" style="color:#1a56b0">{"+" + str(rest) + " more on the snow page" if rest else "Snow page"}</a></td></tr></table>')
     return subject, "\n".join(h)
 
 
@@ -100,7 +103,7 @@ def main(mode):
     if mode == "demo":
         d0 = dt.date.today(); D = lambda n: d0 + dt.timedelta(days=n)
         mk = lambda name, st, indy, n, sc, snow, pct: dict(name=name, st=st, indy=indy, pct=pct, date=D(n), kind="forecast" if n else "today", score=sc, lv=level(sc)[0], lvname=level(sc)[1],
-                                                           snow=f'{snow}" forecast by then' if n else f'{snow}" in the last 3 days')
+                                                           snow=f'{snow}" forecast' if n else f'{snow}" last 3 days')
         al = [mk("Killington", "VT", False, 0, 91, 9, 82), mk("Saddleback", "ME", True, 2, 100, 19, 18), mk("Jay Peak", "VT", True, 2, 96, 14, 30), mk("Stowe", "VT", False, 3, 96, 16, 30), mk("Stowe", "VT", False, 4, 92, 14, 30)]
         subject, body = render(al, {str(a["date"]) for a in al}, d0, test=True); write(subject, body); print(subject); return
     if mode == "mark":
